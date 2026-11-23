@@ -28,6 +28,7 @@ import { updateExhibitionListing } from '../_actions/update-exhibition-listing';
 import type { ExhibitionWithDetails } from '../_actions/get-exhibitions';
 import { FindByPhotoDialog } from '~/app/artworks/_components/find-by-photo-dialog';
 import { ReserveArtworkDialog } from './reserve-artwork-dialog';
+import { ArrangeWorksDialog } from './arrange-works-dialog';
 import { SoldDot } from '~/components/sold-dot';
 import { AddToCartButton } from '~/app/cart/_components/add-to-cart-button';
 import { BuyNowButton } from '~/app/cart/_components/buy-now-button';
@@ -186,6 +187,9 @@ export function ExhibitionDetails({
                     </button>
                   }
                 />
+              )}
+              {exhibition.artworks.length > 1 && (
+                <ArrangeWorksDialog exhibitionId={exhibition.id} artworks={exhibition.artworks} />
               )}
             </div>
             {exhibition.artworks.length === 0 ? (

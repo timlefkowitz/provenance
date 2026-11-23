@@ -1,5 +1,6 @@
 import { formatPrintPrice } from '~/lib/print-price';
 import { parseDateOnly } from '~/lib/parse-date-only';
+import { sortWorks, type WorkSort } from './work-order';
 
 /**
  * Printed catalogs for an exhibition or a selection of collection works, in
@@ -98,7 +99,11 @@ export type CatalogOptions = {
   qrCodes: boolean;
   artistBios: boolean;
   checklist: boolean;
+  /** The works' order: as given (the show's arrangement), or sorted. */
+  order: CatalogOrder;
 };
+
+export type CatalogOrder = 'arranged' | WorkSort;
 
 export const DEFAULT_CATALOG_OPTIONS: CatalogOptions = {
   style: 'standard',
@@ -111,6 +116,7 @@ export const DEFAULT_CATALOG_OPTIONS: CatalogOptions = {
   qrCodes: false,
   artistBios: false,
   checklist: true,
+  order: 'arranged',
 };
 
 /** An artist and their bio, for the "About the artists" pages. */
@@ -982,7 +988,8 @@ export function buildCatalogHtml(
     // Editorial already carries the "Provenance." wordmark beside this name.
     meta = { ...meta, kicker: options.style === 'editorial' ? '' : 'Provenance' };
   }
-  const works = prepare(items, options, qrSvgs);
+  const ordered = options.order && options.order !== 'arranged' ? sortWorks(items, options.order) : items;
+  const works = prepare(ordered, options, qrSvgs);
   const bios = options.artistBios ? artists.filter((a) => a.bio.trim() || a.statement?.trim()) : [];
   switch (options.style) {
     case 'editorial':

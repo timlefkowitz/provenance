@@ -526,6 +526,8 @@ export function ExhibitionPrintMenu({
         hasProvenance={false}
         priceHint="Exhibition list prices"
         ownerName={ownerName}
+        arrangedLabel="Show order"
+        arrangedHint="The order on the exhibition page. Change it with Arrange, above the works."
         onPrint={handleCatalog}
       />
 

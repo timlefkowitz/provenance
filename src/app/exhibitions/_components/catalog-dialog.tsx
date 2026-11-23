@@ -16,10 +16,12 @@ import {
   type CatalogArtist,
   type CatalogBinding,
   type CatalogOptions,
+  type CatalogOrder,
   type CatalogStyle,
 } from '../_helpers/catalog-print-html';
+import { WORK_SORTS } from '../_helpers/work-order';
 
-type ToggleKey = Exclude<keyof CatalogOptions, 'style' | 'coverName' | 'binding'>;
+type ToggleKey = Exclude<keyof CatalogOptions, 'style' | 'coverName' | 'binding' | 'order'>;
 
 const TOGGLES: Array<{ key: ToggleKey; label: string; hint?: string; requires?: ToggleKey }> = [
   { key: 'descriptions', label: 'Descriptions' },
@@ -171,6 +173,8 @@ export function CatalogDialog({
   hasProvenance,
   priceHint,
   ownerName,
+  arrangedLabel = 'As arranged',
+  arrangedHint,
   onPrint,
 }: {
   open: boolean;
@@ -188,6 +192,9 @@ export function CatalogDialog({
   priceHint?: string;
   /** The gallery, institution or owner name printed above the title. */
   ownerName?: string | null;
+  /** The "keep the current order" choice, e.g. the show's arrangement. */
+  arrangedLabel?: string;
+  arrangedHint?: string;
   onPrint: (options: CatalogOptions, artists: CatalogArtist[]) => void;
 }) {
   const [options, setOptions] = useState<CatalogOptions>(DEFAULT_CATALOG_OPTIONS);
@@ -245,7 +252,7 @@ export function CatalogDialog({
           })
           .filter((a) => a.bio || a.statement)
       : [];
-    console.log('[Catalog] Print', { style: options.style, binding: options.binding, coverName: options.coverName, count, artists: artists.length });
+    console.log('[Catalog] Print', { style: options.style, order: options.order, binding: options.binding, coverName: options.coverName, count, artists: artists.length });
     onPrint(
       { ...options, prices: options.prices && hasPrices, provenance: options.provenance && hasProvenance },
       artists,
@@ -354,6 +361,34 @@ export function CatalogDialog({
               );
             })}
           </div>
+        </div>
+
+        <div>
+          <p className="mb-2 font-serif text-[10px] uppercase tracking-widest text-ink/40">Order</p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup" aria-label="Order of works">
+            {([{ value: 'arranged', label: arrangedLabel }, ...WORK_SORTS] as Array<{ value: CatalogOrder; label: string }>).map(
+              (o) => {
+                const on = options.order === o.value;
+                return (
+                  <button
+                    key={o.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    onClick={() => setOptions((prev) => ({ ...prev, order: o.value }))}
+                    className={`border p-2 text-left font-serif text-sm transition-colors ${
+                      on ? 'border-wine bg-wine/10 text-wine' : 'border-wine/20 text-ink hover:border-wine/40'
+                    }`}
+                  >
+                    {o.label}
+                  </button>
+                );
+              },
+            )}
+          </div>
+          {options.order === 'arranged' && arrangedHint && (
+            <p className="mt-2 font-serif text-xs leading-snug text-ink/55">{arrangedHint}</p>
+          )}
         </div>
 
         <div>

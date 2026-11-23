@@ -347,10 +347,25 @@ export async function getExhibitionWithDetails(
       )
     `)
     .eq('exhibition_id', exhibitionId);
-  const { data: artworkLinks, error: linksError } = await asUntyped(client)
+  // The managers' arrangement first, then works added since, oldest first.
+  let { data: artworkLinks, error: linksError } = await asUntyped(client)
     .from('exhibition_artworks')
-    .select('artwork_id, exhibition_id, status, cos_artwork_id')
-    .eq('exhibition_id', exhibitionId);
+    .select('artwork_id, exhibition_id, status, cos_artwork_id, position')
+    .eq('exhibition_id', exhibitionId)
+    .order('position', { ascending: true, nullsFirst: false })
+    .order('created_at', { ascending: true });
+
+  if (linksError) {
+    // Before the position column exists (migration not yet applied).
+    console.error('[Exhibitions] getExhibitionWithDetails: ordered links fetch failed, retrying', linksError);
+    const fallback = await asUntyped(client)
+      .from('exhibition_artworks')
+      .select('artwork_id, exhibition_id, status, cos_artwork_id')
+      .eq('exhibition_id', exhibitionId)
+      .order('created_at', { ascending: true });
+    artworkLinks = (fallback.data ?? null) as typeof artworkLinks;
+    linksError = fallback.error;
+  }
 
   if (linksError) {
     console.error('[Exhibitions] getExhibitionWithDetails: artwork links fetch failed', linksError);

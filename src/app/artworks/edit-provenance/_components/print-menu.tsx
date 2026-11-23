@@ -553,6 +553,7 @@ export function PrintMenu({
       />
 
       <CatalogDialog
+        arrangedLabel="As listed"
         open={catalogOpen}
         onOpenChange={setCatalogOpen}
         count={selectedArtworks.length}
