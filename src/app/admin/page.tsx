@@ -80,6 +80,11 @@ const TOOLS: {
     desc: 'Voice Memo denoise (upload → clean m4a).',
   },
   {
+    href: '/admin/files',
+    title: 'public-files',
+    desc: 'Upload a file, get a public download link.',
+  },
+  {
     href: '/admin/qr',
     title: 'qr-codes',
     desc: 'Styled QR code for any link (PNG / SVG).',

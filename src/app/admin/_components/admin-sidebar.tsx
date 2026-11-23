@@ -19,6 +19,7 @@ const NAV: { href: string; label: string }[] = [
   { href: '/admin/brochure', label: 'brochure' },
   { href: '/admin/api-keys', label: 'api-keys' },
   { href: '/admin/audio', label: 'audio' },
+  { href: '/admin/files', label: 'public-files' },
   { href: '/admin/qr', label: 'qr-codes' },
   { href: '/admin/nfc', label: 'nfc-writer' },
   { href: '/admin/queued-artworks', label: 'queued' },
