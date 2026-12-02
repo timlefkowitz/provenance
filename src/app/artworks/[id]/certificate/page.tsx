@@ -27,6 +27,7 @@ import { safeJsonLd } from '~/lib/safe-json-ld';
 import { getBlockedUserIds, isOwnedByBlocked } from '~/lib/moderation/blocks';
 import { BlockedContentNotice, ContentSafetyMenu } from '~/components/moderation/content-safety-menu';
 import { CertificateViewRecorder } from './_components/certificate-view-recorder';
+import { formatNumber, parseDimensions } from '~/lib/dimensions';
 
 export const dynamic = 'force-dynamic';
 
@@ -525,7 +526,7 @@ export default async function CertificatePage({
     ...(artwork.artist_name ? { creator: { '@type': 'Person', name: artwork.artist_name } } : {}),
     ...(artwork.creation_date ? { dateCreated: artwork.creation_date } : {}),
     ...(artwork.medium ? { artMedium: artwork.medium } : {}),
-    ...(artwork.dimensions ? { artworkSurface: artwork.dimensions } : {}),
+    ...dimensionsJsonLd(artwork.dimensions),
     ...(artwork.description ? { description: artwork.description } : {}),
     ...(artwork.image_url ? { image: artwork.image_url } : {}),
     ...(artwork.certificate_number ? { identifier: String(artwork.certificate_number) } : {}),
@@ -624,3 +625,16 @@ export default async function CertificatePage({
   );
 }
 
+/** schema.org VisualArtwork height/width/depth from a dimensions string (UN/CEFACT unit codes). */
+function dimensionsJsonLd(dimensions: string | null | undefined): Record<string, unknown> {
+  const parsed = parseDimensions(dimensions);
+  if (!parsed) return {};
+  const unitCode = parsed.unit === 'in' ? 'INH' : 'CMT';
+  const keys = ['height', 'width', 'depth'] as const;
+  return Object.fromEntries(
+    parsed.values.slice(0, 3).map((v, i) => [
+      keys[i],
+      { '@type': 'Distance', name: `${formatNumber(v)} ${parsed.unit}`, value: Number(formatNumber(v)), unitCode },
+    ]),
+  );
+}

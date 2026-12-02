@@ -7,6 +7,7 @@ import { Button } from '@kit/ui/button';
 import { Alert, AlertDescription } from '@kit/ui/alert';
 import { IndividualArtworkEditForm } from './individual-artwork-edit-form';
 import { batchUpdateProvenance } from '../_actions/batch-update-provenance';
+import { normalizeDimensionsInput } from '~/lib/dimensions';
 
 type Artwork = {
   id: string;
@@ -103,7 +104,7 @@ export function MassEditProvenanceForm({ artworks }: { artworks: Artwork[] }) {
             update.medium = data.medium.trim() || null;
           }
           if (data.dimensions !== (artwork.dimensions || '')) {
-            update.dimensions = data.dimensions.trim() || null;
+            update.dimensions = normalizeDimensionsInput(data.dimensions) || null;
           }
           if (data.former_owners !== (artwork.former_owners || '')) {
             update.formerOwners = data.former_owners.trim() || null;

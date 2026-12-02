@@ -20,6 +20,7 @@ import Link from 'next/link';
 import { X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useSiteArtworkRuntime } from './site-artwork-runtime';
 import { submitArtworkInquiry } from '../_actions/submit-artwork-inquiry';
+import { formatDimensions } from '~/lib/dimensions';
 
 function formatCurrency(amount: number | null | undefined, currency: string | null | undefined) {
   if (amount == null) return null;
@@ -234,7 +235,7 @@ export function ArtworkLightbox() {
         {artwork.dimensions && (
           <div>
             <p style={{ margin: '0 0 3px', fontFamily: 'system-ui, sans-serif', fontSize: '9px', textTransform: 'uppercase', letterSpacing: '0.1em', color: '#555' }}>Dimensions</p>
-            <p style={{ margin: 0, fontFamily: 'system-ui, sans-serif', fontSize: '13px', color: '#bbb' }}>{artwork.dimensions}</p>
+            <p style={{ margin: 0, fontFamily: 'system-ui, sans-serif', fontSize: '13px', color: '#bbb' }}>{formatDimensions(artwork.dimensions)}</p>
           </div>
         )}
 

@@ -8,6 +8,7 @@ import { resolveAccent } from '../../../_templates/palette';
 import { ArtworkInquireModal } from '../../../_components/artwork-inquire-modal';
 import { ArtworkBuyButton } from '../../../_components/artwork-buy-button';
 import { isSellingEnabled } from '~/lib/stripe-connect';
+import { formatDimensions } from '~/lib/dimensions';
 
 export const dynamic = 'force-dynamic';
 
@@ -98,7 +99,7 @@ export default async function SiteArtworkPage({
                 <p className="text-xs uppercase tracking-widest mb-1" style={{ color: '#aaa' }}>
                   Dimensions
                 </p>
-                <p className="text-sm" style={{ color: '#444' }}>{artworkData.dimensions}</p>
+                <p className="text-sm" style={{ color: '#444' }}>{formatDimensions(artworkData.dimensions)}</p>
               </div>
             )}
 

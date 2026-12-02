@@ -28,6 +28,7 @@ import { createArtworkStripeListing } from './create-artwork-stripe-listing';
 import { containsObjectionableText, OBJECTIONABLE_TEXT_MESSAGE } from '~/lib/moderation/text-filter';
 import { parsePersonValue } from '~/lib/people/parse-person-value';
 import { ownerIdColumns, resolveOwnerColumns } from '~/lib/people/resolve-owner';
+import { normalizeDimensionsInput } from '~/lib/dimensions';
 
 export async function createArtworksBatch(formData: FormData, userId: string) {
   try {
@@ -57,7 +58,7 @@ export async function createArtworksBatch(formData: FormData, userId: string) {
     const tagIds = tagIdsRaw ? (JSON.parse(tagIdsRaw) as string[]) : [];
     const posterRoleRaw = (formData.get('posterRole') as string | null) ?? null;
 
-    const dimensions = formData.get('dimensions') as string || '';
+    const dimensions = normalizeDimensionsInput(formData.get('dimensions') as string | null);
     const formerOwners = formData.get('formerOwners') as string || '';
     const auctionHistory = formData.get('auctionHistory') as string || '';
     const exhibitionHistory = formData.get('exhibitionHistory') as string || '';

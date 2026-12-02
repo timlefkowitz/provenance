@@ -20,6 +20,7 @@ import {
 
 import { applyTacoProposal, skipTacoProposal } from '~/app/taco/_actions/apply-taco-proposal';
 import type { ProposalKind, ProposalResult, ProposalStatus, TacoProposalView } from '~/lib/taco/proposals';
+import { formatDimensions } from '~/lib/dimensions';
 
 const KIND_ICON: Record<ProposalKind, typeof Plus> = {
   create_artworks: Plus,
@@ -185,7 +186,7 @@ export function TacoProposalCard({ proposal, compact = false, onResolved, onNavi
                   <p className="truncate text-ink">{rowTitles[i] ?? r.title}</p>
                 )}
                 <p className="truncate text-[11px] text-ink/50">
-                  {[r.artist_name, r.year, r.medium, r.dimensions, r.value].filter(Boolean).join(' · ') || (r.image_url ? '' : 'Draft, no photo')}
+                  {[r.artist_name, r.year, r.medium, formatDimensions(r.dimensions), r.value].filter(Boolean).join(' · ') || (r.image_url ? '' : 'Draft, no photo')}
                 </p>
                 {r.match && (
                   <button

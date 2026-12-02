@@ -1,4 +1,5 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
+import { formatDimensions } from '~/lib/dimensions';
 
 export interface InsuranceScheduleItem {
   title: string;
@@ -119,7 +120,7 @@ export async function buildInsuranceReportPdfBytes(input: {
       size,
       COLS.medium - COLS.title - 8,
     );
-    const mediumLines = wrap(font, [item.medium, item.dimensions].filter(Boolean).join(' · ') || '—', size, COLS.cert - COLS.medium - 8);
+    const mediumLines = wrap(font, [item.medium, formatDimensions(item.dimensions)].filter(Boolean).join(' · ') || '—', size, COLS.cert - COLS.medium - 8);
     const certLines = wrap(font, item.certificateNumber || '—', size, COLS.value - COLS.cert - 8);
     const basisLines = wrap(font, item.basis, 7.5, PAGE[0] - MARGIN - COLS.basis);
     const rowHeight =

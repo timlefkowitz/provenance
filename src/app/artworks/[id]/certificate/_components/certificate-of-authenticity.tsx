@@ -59,6 +59,7 @@ import { getArtistPublicProfileHref } from '~/lib/artist-profile-link';
 import { buildWallLabelsHtml, openPrintWindow } from '~/app/artworks/edit-provenance/_components/print-menu';
 import { AddToListButton } from '~/app/artworks/_components/add-to-list-button';
 import { loadPriceSymbolPref } from '~/lib/print-price';
+import { formatDimensions } from '~/lib/dimensions';
 import {
   ProvenanceValuationBlock,
   type ProvenanceValuation,
@@ -222,11 +223,14 @@ function FieldWithHistory({
   currentValue,
   history,
   renderValue,
+  formatValue = (v) => v,
 }: {
   dbField: string;
   currentValue: string | null | undefined;
   history: ProvenanceHistoryEntry[] | null | undefined;
   renderValue: (v: string) => React.ReactNode;
+  /** Display form of a raw value, applied to the current value and its history alike. */
+  formatValue?: (v: string) => string;
 }) {
   const historyKey = FIELD_HISTORY_KEY[dbField] ?? dbField;
   // Hand edits store the form's key (formerOwners); mirrored entries store the column (former_owners).
@@ -246,7 +250,7 @@ function FieldWithHistory({
 
   return (
     <div className="flex items-start gap-2 flex-wrap">
-      <span className="flex-1">{renderValue(currentValue)}</span>
+      <span className="flex-1">{renderValue(formatValue(currentValue))}</span>
       {latestTag && (
         <span
           className="print:hidden shrink-0 mt-0.5 rounded-full border border-wine/20 bg-wine/5 px-2 py-0.5 text-[10px] font-serif text-wine/80"
@@ -283,14 +287,14 @@ function FieldWithHistory({
                     })}
                   </p>
                   <p className="text-ink/70 italic">
-                    &ldquo;{String(previousOf(entry))}&rdquo;
+                    &ldquo;{formatValue(String(previousOf(entry)))}&rdquo;
                   </p>
                   {entry.via && <p className="text-wine/70 mt-0.5">{syncTagLabel(entry.via)}</p>}
                 </li>
               ))}
               <li className="border-l-2 border-wine/60 pl-2">
                 <p className="text-ink/50 mb-0.5">Current</p>
-                <p className="text-ink font-medium">&ldquo;{currentValue}&rdquo;</p>
+                <p className="text-ink font-medium">&ldquo;{formatValue(currentValue)}&rdquo;</p>
               </li>
             </ol>
           </PopoverContent>
@@ -1392,6 +1396,7 @@ export function CertificateOfAuthenticity({
                     dbField="dimensions"
                     currentValue={artwork.dimensions}
                     history={artwork.provenance_history}
+                    formatValue={formatDimensions}
                     renderValue={(v) => (
                       <p className="text-sm sm:text-base font-serif text-ink break-words">{v}</p>
                     )}

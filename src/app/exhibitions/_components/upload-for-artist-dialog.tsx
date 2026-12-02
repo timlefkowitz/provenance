@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { ImagePlus, Loader2, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@kit/ui/button';
 import { Input } from '@kit/ui/input';
+import { MediumInput } from '~/components/medium-input';
 import { Label } from '@kit/ui/label';
 import {
   Dialog,
@@ -307,13 +308,14 @@ export function UploadForArtistDialog({
                       className="font-serif h-8"
                       disabled={pending}
                     />
-                    <Input
+                    <MediumInput
                       value={row.medium}
-                      onChange={(e) => updateRow(row.key, { medium: e.target.value })}
+                      onChange={(next) => updateRow(row.key, { medium: next })}
                       placeholder="Medium"
                       aria-label={`Medium for work ${index + 1}`}
                       className="font-serif h-8"
                       disabled={pending}
+                      includeHistory={false}
                     />
                     <div className="grid grid-cols-2 gap-2">
                       <Input

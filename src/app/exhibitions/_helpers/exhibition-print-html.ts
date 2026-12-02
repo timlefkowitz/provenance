@@ -2,6 +2,7 @@ import type { ExhibitionWithDetails } from '../_actions/get-exhibitions';
 import { parseDateOnly } from '~/lib/parse-date-only';
 import type { PosterText } from './poster-text';
 import { formatPrintPrice } from '~/lib/print-price';
+import { formatDimensions } from '~/lib/dimensions';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -387,7 +388,7 @@ export function buildWallLabelsHtml(
     const titleLine = year ? `${title}, ${year}` : title;
     const meta: string[] = [];
     if (options.medium && a.medium?.trim()) meta.push(esc(a.medium.trim()));
-    if (options.dimensions && a.dimensions?.trim()) meta.push(esc(a.dimensions.trim()));
+    if (options.dimensions && a.dimensions?.trim()) meta.push(esc(formatDimensions(a.dimensions)));
     if (options.edition && a.edition?.trim()) meta.push(`Edition ${esc(a.edition.trim())}`);
     if (options.price) {
       const price = formatPrintPrice(a.price, options.priceSymbol);
@@ -501,7 +502,7 @@ export function buildChecklistHtml(
   const rows = exhibition.artworks
     .map((a, i) => {
       const year = getYear(a.creation_date);
-      return `<tr><td class="num">${i + 1}</td><td>${esc(a.artist_name)}</td><td class="t">${esc(a.title || 'Untitled')}${year ? `, ${year}` : ''}</td><td>${esc(a.medium)}</td><td>${esc(a.dimensions)}</td><td class="price">${esc(formatPrintPrice(a.listPriceDisplay, priceSymbol))}</td></tr>`;
+      return `<tr><td class="num">${i + 1}</td><td>${esc(a.artist_name)}</td><td class="t">${esc(a.title || 'Untitled')}${year ? `, ${year}` : ''}</td><td>${esc(a.medium)}</td><td>${esc(formatDimensions(a.dimensions))}</td><td class="price">${esc(formatPrintPrice(a.listPriceDisplay, priceSymbol))}</td></tr>`;
     })
     .join('');
   const hasPrices = exhibition.artworks.some((a) => a.listPriceDisplay);
@@ -645,7 +646,7 @@ export function buildWallGroupLabelHtml(
     const title = esc(a.title || 'Untitled');
     const meta: string[] = [];
     if (options.medium && a.medium?.trim()) meta.push(esc(a.medium.trim()));
-    if (options.dimensions && a.dimensions?.trim()) meta.push(esc(a.dimensions.trim()));
+    if (options.dimensions && a.dimensions?.trim()) meta.push(esc(formatDimensions(a.dimensions)));
     if (options.price) {
       const price = formatPrintPrice(a.price, options.priceSymbol);
       if (price) meta.push(esc(price));

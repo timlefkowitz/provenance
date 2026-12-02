@@ -1,6 +1,7 @@
 import { formatPrintPrice } from '~/lib/print-price';
 import { parseDateOnly } from '~/lib/parse-date-only';
 import { sortWorks, type WorkSort } from './work-order';
+import { formatDimensions } from '~/lib/dimensions';
 
 /**
  * Printed catalogs for an exhibition or a selection of collection works, in
@@ -210,7 +211,7 @@ function prepare(items: CatalogItem[], options: CatalogOptions, qrSvgs: Map<stri
       year,
       titleLine: year ? `${title}, ${year}` : title,
       medium: esc(item.medium?.trim()),
-      dimensions: esc(item.dimensions?.trim()),
+      dimensions: esc(formatDimensions(item.dimensions)),
       edition: esc(item.edition?.trim()),
       credit: esc(item.credit_line?.trim()),
       description: options.descriptions ? esc(item.description?.trim()) : '',

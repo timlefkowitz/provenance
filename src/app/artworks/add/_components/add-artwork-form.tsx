@@ -33,6 +33,7 @@ import type { UserProfile } from '~/app/profiles/_actions/get-user-profiles';
 import { ArtworkTagPicker } from '~/app/artworks/_components/artwork-tag-picker';
 import type { Tag } from '~/app/artworks/_actions/tags';
 import { ArtworkTextTypeahead } from '~/components/artwork-text-typeahead';
+import { MediumInput } from '~/components/medium-input';
 import { ImageCropDialog } from '~/components/image-crop-dialog';
 import { isNativePlatform } from '~/lib/capacitor/is-native';
 import { gtmService } from '~/lib/gtm';
@@ -51,6 +52,7 @@ import { PersonPicker, type PersonValue } from '~/components/person-picker';
 import type { PersonSearchResult } from '~/lib/people/types';
 import { invitePeopleForArtworks } from '~/app/artworks/_actions/invite-people-for-artworks';
 import { toast } from '@kit/ui/sonner';
+import { DimensionsInput } from '~/components/dimensions-input';
 
 type ImagePreview = {
   id?: string;
@@ -1255,14 +1257,11 @@ export function AddArtworkForm({
 
         <div className="space-y-2">
           <Label htmlFor="medium">Medium</Label>
-          <ArtworkTextTypeahead
+          <MediumInput
             id="medium"
             value={formData.medium}
             onChange={(next) => setFormData({ ...formData, medium: next })}
-            placeholder="e.g., Oil on Canvas"
             className="font-serif"
-            userId={userId}
-            field="medium"
           />
           <p className="text-ink/60 font-serif text-xs">
             This will be applied to all artworks
@@ -1498,14 +1497,11 @@ export function AddArtworkForm({
             <div className="space-y-6 pt-1">
               <div className="space-y-2">
                 <Label htmlFor="dimensions">Dimensions</Label>
-                <Input
+                <DimensionsInput
                   id="dimensions"
                   value={formData.dimensions}
-                  onChange={(e) =>
-                    setFormData({ ...formData, dimensions: e.target.value })
-                  }
-                  placeholder="e.g., 24 x 36 inches"
-                  className="font-serif"
+                  onChange={(dimensions) => setFormData((prev) => ({ ...prev, dimensions }))}
+                  inputClassName="font-serif"
                 />
               </div>
 

@@ -44,6 +44,8 @@ export default defineConfig({
       'src/lib/phone.test.ts',
       'src/lib/artwork-lists.test.ts',
       'src/lib/artwork-image-edit.test.ts',
+      'src/lib/dimensions.test.ts',
+      'src/lib/mediums.test.ts',
       'src/lib/provenance/**/*.test.ts',
       'src/lib/valuation/provenance-value.test.ts',
       'src/lib/valuation/load-chain-provenance-values.test.ts',

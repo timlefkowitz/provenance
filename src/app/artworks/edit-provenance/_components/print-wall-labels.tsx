@@ -2,6 +2,7 @@
 
 import { Button } from '@kit/ui/button';
 import { Tag } from 'lucide-react';
+import { formatDimensions, largestDimensionInches } from '~/lib/dimensions';
 
 type ArtworkForLabel = {
   id: string;
@@ -48,8 +49,10 @@ const SIZES: Record<'small' | 'standard' | 'medium' | 'extended', LabelSize> = {
  */
 function parseLargestDimensionInches(dimensions: string | null | undefined): number | null {
   if (!dimensions) return null;
+  const parsed = largestDimensionInches(dimensions);
+  if (parsed !== null) return parsed;
 
-  // Extract all numbers (integer or decimal) from the string.
+  // No readable unit: fall back to treating the numbers as inches. Extract all numbers (integer or decimal) from the string.
   const numbers = [...dimensions.matchAll(/(\d+(?:\.\d+)?)/g)].map((m) => parseFloat(m[1]));
   if (numbers.length === 0) return null;
 
@@ -112,7 +115,7 @@ export function PrintWallLabels({
         const artist     = escapeHtml(form?.artist_name || artwork.artist_name || '');
         const year       = getYear(form?.creation_date  || artwork.creation_date);
         const medium     = escapeHtml(form?.medium      || artwork.medium      || '');
-        const dims       = escapeHtml(form?.dimensions  || artwork.dimensions  || '');
+        const dims       = escapeHtml(formatDimensions(form?.dimensions  || artwork.dimensions  || ''));
         const creditLine = escapeHtml(form?.owned_by    || artwork.owned_by    || '');
         const edition    = escapeHtml(form?.edition     || artwork.edition     || '');
 

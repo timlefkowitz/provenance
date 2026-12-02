@@ -40,6 +40,7 @@ import { buildZineHtml, type ZineOptions } from '~/app/exhibitions/_helpers/zine
 import { getArtworkArtistBios } from '../_actions/get-artwork-artist-bios';
 import { loadCollectionQrStyle, QrSheetDialog, saveCollectionQrStyle } from './qr-sheet-dialog';
 import { NfcBatchWriteDialog } from '~/components/nfc/nfc-write-dialogs';
+import { formatDimensions } from '~/lib/dimensions';
 
 const LABEL_OPTIONS_KEY = 'provenance.collection.wallLabelOptions';
 const BIO_EDITS_KEY = 'provenance.collection.artistBios';
@@ -219,7 +220,7 @@ function buildChecklistOnlyHtml(
     const artist = escapeHtml(mergeField(form?.artist_name, artwork.artist_name));
     const year   = getYear(form?.creation_date || artwork.creation_date);
     const medium = escapeHtml(mergeField(form?.medium, artwork.medium));
-    const dims   = escapeHtml(mergeField(form?.dimensions, artwork.dimensions));
+    const dims   = escapeHtml(formatDimensions(mergeField(form?.dimensions, artwork.dimensions)));
     return `<tr><td class="num">${idx + 1}</td><td class="title-cell">${title}${year ? `, ${year}` : ''}</td><td>${artist}</td><td>${medium}</td><td>${dims}</td></tr>`;
   }).join('');
 

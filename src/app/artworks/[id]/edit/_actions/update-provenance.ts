@@ -26,6 +26,7 @@ import { containsObjectionableText, OBJECTIONABLE_TEXT_MESSAGE } from '~/lib/mod
 import { resolveArtist } from '~/lib/people/resolve-artist';
 import { resolveOwnerColumns } from '~/lib/people/resolve-owner';
 import type { PersonValue } from '~/lib/people/types';
+import { normalizeDimensionsInput } from '~/lib/dimensions';
 
 export async function updateProvenance(
   artworkId: string,
@@ -242,7 +243,7 @@ export async function updateProvenance(
       updateData.creation_date = provenance.creationDate || null;
     }
     if (provenance.dimensions !== undefined) {
-      updateData.dimensions = provenance.dimensions || null;
+      updateData.dimensions = normalizeDimensionsInput(provenance.dimensions) || null;
     }
     if (provenance.formerOwners !== undefined) {
       updateData.former_owners = provenance.formerOwners || null;

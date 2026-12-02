@@ -1,3 +1,4 @@
+import { normalizeDimensionsInput } from '~/lib/dimensions';
 /** One work a registrar uploads for an artist; `key` ties it to its `image_<key>` file. */
 export type ArtistUploadItem = {
   key: string;
@@ -32,7 +33,7 @@ export function parseArtistUploadItems(raw: string | null): ArtistUploadItem[] |
       title: cleanText(row?.title, 300) ?? '',
       medium: cleanText(row?.medium, 200),
       year: cleanText(row?.year, 20),
-      dimensions: cleanText(row?.dimensions, 100),
+      dimensions: cleanText(typeof row?.dimensions === 'string' ? normalizeDimensionsInput(row.dimensions) : null, 100),
       price: cleanText(row?.price, 50),
     }))
     .filter((row) => row.title.length > 0);

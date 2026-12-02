@@ -15,10 +15,12 @@ import { updateProvenance } from '../_actions/update-provenance';
 import { GallerySelector } from './gallery-selector';
 import { ExhibitionSelector } from './exhibition-selector';
 import { ArtworkTextTypeahead } from '~/components/artwork-text-typeahead';
+import { MediumInput } from '~/components/medium-input';
 import { sendArtistClaimInvite } from '../../certificate/_actions/send-artist-claim-invite';
 import { CERTIFICATE_TYPES } from '~/lib/user-roles';
 import { PersonPicker, personValueFromColumns, type PersonValue } from '~/components/person-picker';
 import { invitePeopleForArtworks } from '~/app/artworks/_actions/invite-people-for-artworks';
+import { DimensionsInput } from '~/components/dimensions-input';
 import {
   FIELD_LABEL,
   FIELD_INPUT,
@@ -292,14 +294,11 @@ export function EditProvenanceForm({
 
           <div className="space-y-2">
             <Label htmlFor="medium" className={FIELD_LABEL}>Medium</Label>
-            <ArtworkTextTypeahead
+            <MediumInput
               id="medium"
               value={formData.medium}
               onChange={(next) => setFormData({ ...formData, medium: next })}
-              placeholder="e.g., Oil on canvas"
               className={FIELD_INPUT}
-              userId={user.data?.id}
-              field="medium"
             />
           </div>
         </div>
@@ -381,12 +380,11 @@ export function EditProvenanceForm({
 
           <div className="space-y-2">
             <Label htmlFor="dimensions" className={FIELD_LABEL}>Dimensions</Label>
-            <Input
+            <DimensionsInput
               id="dimensions"
               value={formData.dimensions}
-              onChange={(e) => setFormData({ ...formData, dimensions: e.target.value })}
-              placeholder="e.g., 24 x 36 in"
-              className={FIELD_INPUT}
+              onChange={(dimensions) => setFormData((prev) => ({ ...prev, dimensions }))}
+              inputClassName={FIELD_INPUT}
             />
           </div>
 

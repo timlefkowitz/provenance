@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Button } from '@kit/ui/button';
 import { Input } from '@kit/ui/input';
+import { MediumInput } from '~/components/medium-input';
 import { Label } from '@kit/ui/label';
 import { Switch } from '@kit/ui/switch';
 import { Textarea } from '@kit/ui/textarea';
@@ -334,11 +335,11 @@ function ArtworkEntryCard({
 
       <div className="space-y-2">
         <Label htmlFor={`medium-${entry.id}`}>Medium</Label>
-        <Input
+        <MediumInput
           id={`medium-${entry.id}`}
           value={entry.medium}
-          onChange={(e) => onUpdate(entry.id, { medium: e.target.value })}
-          placeholder="Oil on canvas"
+          onChange={(next) => onUpdate(entry.id, { medium: next })}
+          includeHistory={false}
         />
       </div>
 

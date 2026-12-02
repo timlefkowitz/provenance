@@ -7,6 +7,7 @@ import { resolveAccent } from '../../../_templates/palette';
 import { stripMarkdown } from '~/lib/strip-markdown';
 import { preferArtistCoa } from '~/app/exhibitions/_helpers/prefer-artist-coa';
 import { SoldDot } from '~/components/sold-dot';
+import { formatDimensions } from '~/lib/dimensions';
 
 export const dynamic = 'force-dynamic';
 
@@ -109,7 +110,7 @@ export default async function SiteExhibitionPage({
                     <p className="text-xs mt-0.5" style={{ color: '#666' }}>{artwork.artist_name}</p>
                   )}
                   {artwork.dimensions && (
-                    <p className="text-xs mt-0.5" style={{ color: '#777' }}>{artwork.dimensions}</p>
+                    <p className="text-xs mt-0.5" style={{ color: '#777' }}>{formatDimensions(artwork.dimensions)}</p>
                   )}
                 </div>
               ))}

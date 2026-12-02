@@ -16,6 +16,7 @@ import {
 import { isEligibleForShowCertificate } from '../_helpers/gallery-posting-helpers';
 import { captureCrmContacts } from '~/lib/crm/capture-contact';
 import { scheduleExhibitionArtworkFingerprints } from '~/lib/image-fingerprint/schedule';
+import { normalizeDimensionsInput } from '~/lib/dimensions';
 
 /** Client sends `items` JSON; optional `image_<key>` files in the same FormData. */
 export type QuickExhibitionListingInput = {
@@ -80,7 +81,7 @@ export async function createQuickExhibitionListings(
       title: (i.title ?? '').trim(),
       artistName: (i.artistName ?? '').trim(),
       price: (i.price ?? '').trim() || null,
-      dimensions: (i.dimensions ?? '').trim().slice(0, 100) || null,
+      dimensions: normalizeDimensionsInput(i.dimensions).slice(0, 100) || null,
     }))
     .filter((i) => i.title.length > 0);
 

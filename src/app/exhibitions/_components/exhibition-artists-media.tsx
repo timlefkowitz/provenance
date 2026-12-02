@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Image as ImageIcon, User } from 'lucide-react';
 import type { ExhibitionWithDetails } from '../_actions/get-exhibitions';
 import type { PublicExhibitionArtist } from '../_actions/exhibition-artist-details';
+import { formatDimensions } from '~/lib/dimensions';
 
 /** Match a show-artists key (a:/p:/n:) to the curator's artist details. */
 function findDetails(
@@ -229,7 +230,7 @@ export function ExhibitionArtistsMedia({
                   )}
                   {(artwork.dimensions || artwork.listPriceDisplay) && (
                     <p className="font-serif text-[11px] text-ink/40 leading-snug mt-0.5">
-                      {[artwork.listPriceDisplay, artwork.dimensions]
+                      {[artwork.listPriceDisplay, formatDimensions(artwork.dimensions)]
                         .filter(Boolean)
                         .join(' · ')}
                     </p>

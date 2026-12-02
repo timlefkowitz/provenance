@@ -19,6 +19,7 @@ import { SITE_TEMPLATES, SITE_ACCENTS, SITE_FONT_PAIRINGS, SITE_SURFACES, DEFAUL
 import { upsertSiteAction } from '~/app/profile/site/_actions/upsert-site';
 import { publishSiteAction } from '~/app/profile/site/_actions/publish-site';
 import { webSearchText } from '~/lib/ai/web-search';
+import { normalizeDimensionsInput } from '~/lib/dimensions';
 
 /* -------------------------------------------------------------------------- */
 /*  search_artworks                                                           */
@@ -1142,7 +1143,7 @@ export async function handleCreateArtworkDraft(
       title: args.title.trim(),
       medium: args.medium?.trim() || null,
       creation_date: args.year ? `${args.year}-01-01` : null,
-      dimensions: args.dimensions?.trim() || null,
+      dimensions: normalizeDimensionsInput(args.dimensions) || null,
       description: args.description?.trim() || null,
       status: 'draft',
       is_public: false,

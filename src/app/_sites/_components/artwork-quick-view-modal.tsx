@@ -21,6 +21,7 @@ import { X } from 'lucide-react';
 import { useSiteArtworkRuntime } from './site-artwork-runtime';
 import { submitArtworkInquiry } from '../_actions/submit-artwork-inquiry';
 import { useState } from 'react';
+import { formatDimensions } from '~/lib/dimensions';
 
 function formatCurrency(amount: number | null | undefined, currency: string | null | undefined) {
   if (amount == null) return null;
@@ -162,7 +163,7 @@ export function ArtworkQuickViewModal() {
             {artwork.dimensions && (
               <div>
                 <p style={{ margin: '0 0 4px', fontFamily: 'system-ui, sans-serif', fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#aaa' }}>Dimensions</p>
-                <p style={{ margin: 0, fontFamily: 'system-ui, sans-serif', fontSize: '13px', color: '#444' }}>{artwork.dimensions}</p>
+                <p style={{ margin: 0, fontFamily: 'system-ui, sans-serif', fontSize: '13px', color: '#444' }}>{formatDimensions(artwork.dimensions)}</p>
               </div>
             )}
 

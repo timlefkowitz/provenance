@@ -19,6 +19,7 @@ import {
 } from '~/lib/certificate-claims/issue-exhibition-cos';
 import { notifyOwnersOfExhibition } from '~/lib/collectors/notify-owners-of-exhibition';
 import { ownerReceivesCertificateOfShow } from '../_helpers/exhibition-owner-roles';
+import { normalizeDimensionsInput } from '~/lib/dimensions';
 import {
   invitedWorkGoesStraightIn,
   inviteStaysOpenAfterSubmission,
@@ -801,7 +802,7 @@ export async function submitExhibitionArtwork(
         description: artwork.description,
         artist_name: artistName,
         medium: artwork.medium,
-        dimensions: artwork.dimensions || null,
+        dimensions: normalizeDimensionsInput(artwork.dimensions) || null,
         creation_date: artwork.creationDate || null,
         former_owners: artwork.formerOwners || null,
         auction_history: artwork.auctionHistory || null,

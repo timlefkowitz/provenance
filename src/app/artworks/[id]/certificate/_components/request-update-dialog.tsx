@@ -20,6 +20,7 @@ import { useSupabase } from '@kit/supabase/hooks/use-supabase';
 import { getUserRole, USER_ROLES } from '~/lib/user-roles';
 import { createProvenanceUpdateRequest } from '../../_actions/create-provenance-update-request';
 import type { Artwork } from './certificate-of-authenticity';
+import { DimensionsInput } from '~/components/dimensions-input';
 
 export function RequestUpdateDialog({
   artwork,
@@ -310,11 +311,11 @@ export function RequestUpdateDialog({
                   </div>
                   <div>
                     <Label htmlFor="dimensions">Dimensions</Label>
-                    <Input
+                    <DimensionsInput
                       id="dimensions"
                       value={formData.dimensions}
-                      onChange={(e) => setFormData({ ...formData, dimensions: e.target.value })}
-                      className="font-serif"
+                      onChange={(dimensions) => setFormData((prev) => ({ ...prev, dimensions }))}
+                      inputClassName="font-serif"
                     />
                   </div>
                   <div>

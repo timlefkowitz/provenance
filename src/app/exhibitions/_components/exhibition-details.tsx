@@ -33,6 +33,7 @@ import { SoldDot } from '~/components/sold-dot';
 import { AddToCartButton } from '~/app/cart/_components/add-to-cart-button';
 import { BuyNowButton } from '~/app/cart/_components/buy-now-button';
 import { formatPrice } from '~/lib/cart/format';
+import { formatDimensions } from '~/lib/dimensions';
 
 /** Visitor-side "request to reserve" settings; null when reserving is off. */
 export interface ReserveOptions {
@@ -314,7 +315,7 @@ export function ExhibitionDetails({
                           <span className="text-ink/55">{artwork.listPriceDisplay}</span>
                         )
                       )}
-                      {artwork.dimensions && <span>{artwork.dimensions}</span>}
+                      {artwork.dimensions && <span>{formatDimensions(artwork.dimensions)}</span>}
                       {isOwner && artwork.status === 'draft' && (
                         <span className="text-amber-800/90">
                           Draft · add a photo, then publish to show publicly

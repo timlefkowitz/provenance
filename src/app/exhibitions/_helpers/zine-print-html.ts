@@ -1,4 +1,5 @@
 import { formatPrintPrice } from '~/lib/print-price';
+import { formatDimensions } from '~/lib/dimensions';
 import {
   esc,
   getYear,
@@ -96,7 +97,7 @@ function prepare(items: CatalogItem[], options: ZineOptions): ZWork[] {
     title: esc(clip(item.title?.trim() || 'Untitled', 90)),
     artist: esc(item.artist_name?.trim()),
     year: getYear(item.creation_date),
-    meta: [item.medium, item.dimensions, item.edition]
+    meta: [item.medium, formatDimensions(item.dimensions), item.edition]
       .map((s) => s?.trim())
       .filter(Boolean)
       .map((s) => esc(s))

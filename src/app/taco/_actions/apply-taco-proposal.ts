@@ -29,6 +29,7 @@ import {
   yearToDate,
 } from '~/lib/taco/proposals';
 import { USER_ROLES, getUserRole } from '~/lib/user-roles';
+import { normalizeDimensionsInput } from '~/lib/dimensions';
 
 type Loaded = {
   id: string;
@@ -296,7 +297,7 @@ async function createRows(rows: CreateRow[], userId: string): Promise<ProposalRe
             artist_name: row.artist_name ?? null,
             medium: row.medium ?? null,
             creation_date: yearToDate(row.year),
-            dimensions: row.dimensions ?? null,
+            dimensions: normalizeDimensionsInput(row.dimensions) || null,
             edition: row.edition ?? null,
             description: row.description ?? null,
             value: row.value ?? null,

@@ -73,6 +73,10 @@ import {
 import { markArtworkSold } from '~/app/artworks/[id]/_actions/mark-artwork-sold';
 import { SoldToPicker, type SoldToValue } from './sold-to-picker';
 import { RequestValuationRow } from './request-valuation-row';
+import { DimensionsInput } from '~/components/dimensions-input';
+import { MediumInput } from '~/components/medium-input';
+import { normalizeDimensionsInput } from '~/lib/dimensions';
+import { formatDimensions } from '~/lib/dimensions';
 import {
   certificateEligibleForRegistryPhoto,
   USER_ROLES,
@@ -355,7 +359,7 @@ function CertificatePreviewPanel({
               {data.dimensions && (
                 <div className="border-b border-wine/20 pb-2">
                   <p className="text-xs text-ink/60 font-serif mb-0.5">Dimensions</p>
-                  <p className="text-sm font-serif text-ink break-words">{data.dimensions}</p>
+                  <p className="text-sm font-serif text-ink break-words">{formatDimensions(data.dimensions)}</p>
                 </div>
               )}
               {data.edition && (
@@ -1185,7 +1189,7 @@ export function SpreadsheetEditForm({
             update.medium = data.medium.trim() || null;
           }
           if (data.dimensions !== (artwork.dimensions || '')) {
-            update.dimensions = data.dimensions.trim() || null;
+            update.dimensions = normalizeDimensionsInput(data.dimensions) || null;
           }
           if (data.former_owners !== (artwork.former_owners || '')) {
             update.formerOwners = data.former_owners.trim() || null;
@@ -1750,6 +1754,14 @@ export function SpreadsheetEditForm({
                 rows={2}
                 placeholder={`New ${bulkEditFieldDef.label.toLowerCase()} for all selected`}
               />
+            ) : bulkEditFieldDef.key === 'medium' ? (
+              <MediumInput
+                value={bulkEditTextValue}
+                onChange={setBulkEditTextValue}
+                className="font-serif h-9 border-wine/20"
+                placeholder="New medium for all selected"
+                aria-label="New medium for all selected"
+              />
             ) : (
               <Input
                 value={bulkEditTextValue}
@@ -2145,13 +2157,11 @@ export function SpreadsheetEditForm({
                                 <Label className="text-xs font-serif text-ink/60">
                                   {OPTIONAL_PRIMARY_LABELS.medium}
                                 </Label>
-                                <Input
+                                <MediumInput
                                   value={data.medium}
-                                  onChange={(e) =>
-                                    updateField(artwork.id, 'medium', e.target.value)
-                                  }
+                                  onChange={(next) => updateField(artwork.id, 'medium', next)}
                                   className="font-serif text-sm h-9 border-wine/20"
-                                  placeholder="e.g., Oil on canvas"
+                                  aria-label="Medium"
                                 />
                               </>
                             ) : null}
@@ -2160,13 +2170,11 @@ export function SpreadsheetEditForm({
                                 <Label className="text-xs font-serif text-ink/60">
                                   {OPTIONAL_PRIMARY_LABELS.dimensions}
                                 </Label>
-                                <Input
+                                <DimensionsInput
                                   value={data.dimensions}
-                                  onChange={(e) =>
-                                    updateField(artwork.id, 'dimensions', e.target.value)
-                                  }
-                                  className="font-serif text-sm h-9 border-wine/20"
-                                  placeholder="e.g., 24 × 36 in"
+                                  onChange={(v) => updateField(artwork.id, 'dimensions', v)}
+                                  inputClassName="font-serif text-sm h-9 border-wine/20"
+                                  aria-label="Dimensions"
                                 />
                               </>
                             ) : null}

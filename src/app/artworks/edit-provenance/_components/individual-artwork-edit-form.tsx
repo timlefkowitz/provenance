@@ -7,6 +7,8 @@ import { Textarea } from '@kit/ui/textarea';
 import { Switch } from '@kit/ui/switch';
 import { Card, CardContent, CardHeader, CardTitle } from '@kit/ui/card';
 import { Separator } from '@kit/ui/separator';
+import { DimensionsInput } from '~/components/dimensions-input';
+import { MediumInput } from '~/components/medium-input';
 
 type Artwork = {
   id: string;
@@ -141,11 +143,10 @@ export function IndividualArtworkEditForm({
 
               <div>
                 <Label htmlFor={`medium-${artwork.id}`} className="font-serif">Medium</Label>
-                <Input
+                <MediumInput
                   id={`medium-${artwork.id}`}
                   value={formData.medium}
-                  onChange={(e) => updateField('medium', e.target.value)}
-                  placeholder="e.g., Oil on Canvas"
+                  onChange={(next) => updateField('medium', next)}
                   className="font-serif"
                 />
               </div>
@@ -153,12 +154,11 @@ export function IndividualArtworkEditForm({
 
             <div>
               <Label htmlFor={`dims-${artwork.id}`} className="font-serif">Dimensions</Label>
-              <Input
+              <DimensionsInput
                 id={`dims-${artwork.id}`}
                 value={formData.dimensions}
-                onChange={(e) => updateField('dimensions', e.target.value)}
-                placeholder="e.g., 24 x 36 inches"
-                className="font-serif"
+                onChange={(v) => updateField('dimensions', v)}
+                inputClassName="font-serif"
               />
             </div>
           </div>

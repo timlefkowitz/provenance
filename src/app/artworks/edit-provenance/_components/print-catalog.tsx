@@ -2,6 +2,7 @@
 
 import { Button } from '@kit/ui/button';
 import { BookOpen, List } from 'lucide-react';
+import { formatDimensions } from '~/lib/dimensions';
 
 type ArtworkForCatalog = {
   id: string;
@@ -103,7 +104,7 @@ function buildCatalogHtml(
       const artist = escapeHtml(merge(form?.artist_name, artwork.artist_name));
       const year = getYear(form?.creation_date || artwork.creation_date);
       const medium = escapeHtml(merge(form?.medium, artwork.medium));
-      const dims = escapeHtml(merge(form?.dimensions, artwork.dimensions));
+      const dims = escapeHtml(formatDimensions(merge(form?.dimensions, artwork.dimensions)));
       const edition = escapeHtml(merge(form?.edition, artwork.edition));
       const description = escapeHtml(merge(form?.description, artwork.description));
       const creditLine = escapeHtml(merge(form?.owned_by, artwork.owned_by));
@@ -170,7 +171,7 @@ function buildCatalogHtml(
       const artist = escapeHtml(merge(form?.artist_name, artwork.artist_name));
       const year = getYear(form?.creation_date || artwork.creation_date);
       const medium = escapeHtml(merge(form?.medium, artwork.medium));
-      const dims = escapeHtml(merge(form?.dimensions, artwork.dimensions));
+      const dims = escapeHtml(formatDimensions(merge(form?.dimensions, artwork.dimensions)));
 
       return `
         <tr>
@@ -574,7 +575,7 @@ function buildChecklistOnlyHtml(
       const artist = escapeHtml(merge(form?.artist_name, artwork.artist_name));
       const year = getYear(form?.creation_date || artwork.creation_date);
       const medium = escapeHtml(merge(form?.medium, artwork.medium));
-      const dims = escapeHtml(merge(form?.dimensions, artwork.dimensions));
+      const dims = escapeHtml(formatDimensions(merge(form?.dimensions, artwork.dimensions)));
 
       return `
         <tr>
