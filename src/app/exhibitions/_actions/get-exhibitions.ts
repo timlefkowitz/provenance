@@ -1,5 +1,6 @@
 'use server';
 
+import { formatCreditLine } from '~/lib/credit-line';
 import { asUntyped } from '~/lib/supabase-untyped';
 import { getSupabaseServerClient } from '@kit/supabase/server-client';
 import { canManageExhibition } from '~/app/profiles/_actions/gallery-members';
@@ -56,6 +57,8 @@ export type ExhibitionWithDetails = Exhibition & {
     certificate_number: string | null;
     /** Credit line — only populated when the owner marked it public. */
     credit_line: string | null;
+    image_dimensions?: string | null;
+    image_dimensions_label?: string | null;
     listPriceDisplay: string | null;
     /** Sold (on this certificate or its linked COA / COS); drawn as a red dot. */
     isSold?: boolean;
@@ -399,6 +402,10 @@ export async function getExhibitionWithDetails(
         certificate_number,
         owned_by,
         owned_by_is_public,
+        credit_line,
+        accession_number,
+        image_dimensions,
+        image_dimensions_label,
         value,
         value_is_public,
         metadata,
@@ -522,10 +529,14 @@ export async function getExhibitionWithDetails(
         creation_date: (a.creation_date as string | null) ?? null,
         edition: (a.edition as string | null) ?? null,
         certificate_number: (a.certificate_number as string | null) ?? null,
-        credit_line:
-          a.owned_by_is_public === true && typeof a.owned_by === 'string' && a.owned_by.trim()
-            ? a.owned_by.trim()
-            : null,
+        credit_line: formatCreditLine({
+          creditLine: a.credit_line as string | null,
+          ownedBy: a.owned_by as string | null,
+          ownedByIsPublic: a.owned_by_is_public === true,
+          accessionNumber: a.accession_number as string | null,
+        }),
+        image_dimensions: (a.image_dimensions as string | null) ?? null,
+        image_dimensions_label: (a.image_dimensions_label as string | null) ?? null,
         listPriceDisplay: listPrice,
         isSold: Boolean(a.is_sold || a.sold_at),
         status: a.status as string,

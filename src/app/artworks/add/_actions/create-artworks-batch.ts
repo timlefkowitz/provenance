@@ -9,7 +9,7 @@ import { sendCertificationEmail } from '~/lib/email';
 import {
   getUserRole,
   USER_ROLES,
-  getCertificateTypeForRole,
+  getNewArtworkCertificateType,
   getInitialCertificateStatus,
   posterRequiresArtistClaim,
   isValidRole,
@@ -29,6 +29,8 @@ import { containsObjectionableText, OBJECTIONABLE_TEXT_MESSAGE } from '~/lib/mod
 import { parsePersonValue } from '~/lib/people/parse-person-value';
 import { ownerIdColumns, resolveOwnerColumns } from '~/lib/people/resolve-owner';
 import { normalizeDimensionsInput } from '~/lib/dimensions';
+import { normalizeAccessionNumber } from '~/lib/accession-number';
+import { signArtworkCertificate } from '~/lib/signatures';
 
 export async function createArtworksBatch(formData: FormData, userId: string) {
   try {
@@ -72,6 +74,14 @@ export async function createArtworksBatch(formData: FormData, userId: string) {
     const ownedByIsPublic = formData.get('ownedByIsPublic') === 'true';
     const soldBy = formData.get('soldBy') as string || '';
     const soldByIsPublic = formData.get('soldByIsPublic') === 'true';
+    // Provenance record by default; the poster opts in to a Certificate of Show/Authenticity.
+    const withCertificate = formData.get('withCertificate') === 'true';
+    // Museum catalogue fields
+    const classification = ((formData.get('classification') as string) || '').trim() || null;
+    const creditLine = ((formData.get('creditLine') as string) || '').trim() || null;
+    const imageDimensions = normalizeDimensionsInput(formData.get('imageDimensions') as string | null);
+    const imageDimensionsLabel = ((formData.get('imageDimensionsLabel') as string) || '').trim() || null;
+    const accessionNumbers = formData.getAll('accessionNumbers') as string[]; // one per image, may be empty
     const sourceCoaCertificateNumber = (formData.get('sourceCoaCertificateNumber') as string)?.trim() || '';
 
     // Sales & Inquiries fields
@@ -303,8 +313,9 @@ export async function createArtworksBatch(formData: FormData, userId: string) {
           }
         }
 
-        // Certificate type by poster: gallery/institution → Certificate of Show, collector → Certificate of Ownership, artist → Certificate of Authenticity
-        const certificateType = getCertificateTypeForRole(effectiveRole);
+        // Artists, galleries and institutions create a provenance record, plus a Certificate of
+        // Authenticity / Show when they ask for one. Collectors always get a Certificate of Ownership.
+        const certificateType = getNewArtworkCertificateType(effectiveRole, withCertificate);
         const certificateStatus = managedArtist
           ? 'pending_artist_claim'
           : getInitialCertificateStatus(effectiveRole);
@@ -405,6 +416,14 @@ export async function createArtworksBatch(formData: FormData, userId: string) {
           owned_by_is_public: ownedByIsPublic,
           sold_by: soldBy || null,
           sold_by_is_public: soldByIsPublic,
+          classification,
+          credit_line: creditLine,
+          image_dimensions: imageDimensions || null,
+          image_dimensions_label: imageDimensions ? imageDimensionsLabel || 'image' : null,
+          accession_number: posterRequiresArtistClaim(effectiveRole)
+            ? normalizeAccessionNumber(accessionNumbers[i])
+            : null,
+          certificate_issued_at: certificateType === CERTIFICATE_TYPES.RECORD ? null : new Date().toISOString(),
         };
 
         // Try to include is_public, but handle case where migration hasn't been run yet
@@ -509,7 +528,11 @@ export async function createArtworksBatch(formData: FormData, userId: string) {
           
           // Check if error is about missing provenance columns
           const message = error.message ?? '';
-          if (
+          if (error.code === '23505' && /accession/i.test(message)) {
+            errors.push(
+              `"${title.trim()}": accession number ${insertData.accession_number} is already used by another work.`,
+            );
+          } else if (
             /schema cache/i.test(message) ||
             /is_public/i.test(message) ||
             /dimensions/i.test(message) ||
@@ -533,6 +556,12 @@ export async function createArtworksBatch(formData: FormData, userId: string) {
           }
         } else if (artwork) {
           artworkIds.push(artwork.id);
+
+          // A COA the artist issues themselves carries their saved signature.
+          if (certificateType === CERTIFICATE_TYPES.AUTHENTICITY && !managedArtist && effectiveRole === USER_ROLES.ARTIST) {
+            const signed = await signArtworkCertificate(artwork.id, userId, accountName);
+            console.log('[Signatures] COA signature on create', { artworkId: artwork.id, signed });
+          }
 
           // If the artwork is listed for sale, create a Stripe Product + Price (best-effort)
           if (forSale && salePrice && salePrice > 0) {
@@ -762,7 +791,7 @@ export async function createArtworksBatch(formData: FormData, userId: string) {
       userId,
       artworkIds,
       count: artworkIds.length,
-      certificateType: getCertificateTypeForRole(effectiveRole),
+      certificateType: getNewArtworkCertificateType(effectiveRole, withCertificate),
     });
 
     revalidatePath('/artworks');

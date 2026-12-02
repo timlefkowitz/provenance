@@ -50,6 +50,8 @@ import { RequestUpdateDialog } from './request-update-dialog';
 import { EditArtworkDialog } from './edit-artwork-dialog';
 import { getCertificateTypeLabel, type CertificateType, CERTIFICATE_TYPES } from '~/lib/user-roles';
 import { ClaimAsArtistDialog } from './claim-as-artist-dialog';
+import { IssueCertificatePanel } from './issue-certificate-panel';
+import { imageDimensionsHeading } from '~/lib/dimensions';
 import { InviteCooFromCoaDialog } from './invite-coo-from-coa-dialog';
 import { SendCertificateDialog } from './send-certificate-dialog';
 import { NfcWriteDialog } from '~/components/nfc/nfc-write-dialogs';
@@ -126,6 +128,15 @@ export type Artwork = {
   owned_by_is_public: boolean | null;
   sold_by: string | null;
   sold_by_is_public: boolean | null;
+  classification?: string | null;
+  credit_line?: string | null;
+  accession_number?: string | null;
+  image_dimensions?: string | null;
+  image_dimensions_label?: string | null;
+  signature_path?: string | null;
+  signed_by_name?: string | null;
+  signed_at?: string | null;
+  certificate_issued_at?: string | null;
   is_sold?: boolean | null;
   sold_at?: string | null;
   sold_price_cents?: number | null;
@@ -324,6 +335,9 @@ export function CertificateOfAuthenticity({
   viewStats = EMPTY_VIEW_STATS,
   provenanceValue = null,
   linkedCertificates = [],
+  issuableCertificate = null,
+  canSignCertificate = false,
+  signatureUrl = null,
   voided = null,
 }: {
   artwork: Artwork;
@@ -371,9 +385,16 @@ export function CertificateOfAuthenticity({
   provenanceValue?: ProvenanceValue | null;
   /** Every CoA / CoS / CoO issued for this work (loadChainCertificates), this one included. */
   linkedCertificates?: ChainCertificate[];
+  /** Certificate the viewer may add to this provenance record. */
+  issuableCertificate?: 'show' | 'authenticity' | null;
+  /** Viewer is the artist of this unsigned Certificate of Authenticity. */
+  canSignCertificate?: boolean;
+  /** Public URL of the signature snapshot on this COA. */
+  signatureUrl?: string | null;
   /** Set when the certificate is void (in the holder's Archive). */
   voided?: { at: string | null; reason: string | null } | null;
 }) {
+  const isRecord = certificateType === CERTIFICATE_TYPES.RECORD;
   const exhibitionList = exhibitions ?? (exhibition?.title ? [exhibition] : []);
   const isSold = !!(artwork.is_sold || artwork.sold_at);
 
@@ -1238,11 +1259,17 @@ export function CertificateOfAuthenticity({
             </p>
           </div>
 
+          <IssueCertificatePanel
+            artworkId={artwork.id}
+            issuable={voided ? null : issuableCertificate}
+            canSign={!voided && canSignCertificate}
+          />
+
           {/* Certificate Number and QR Code - Only visible to owner */}
           {isOwner && (
             <div className="flex flex-row justify-between items-center gap-4 mb-8 rounded-lg border border-ink/10 bg-parchment/50 p-4 sm:p-5">
               <div className="flex-1 min-w-0">
-                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-ink/50 font-serif mb-1.5">Certificate Number</p>
+                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-ink/50 font-serif mb-1.5">{isRecord ? 'Record Number' : 'Certificate Number'}</p>
                 <p className="text-base sm:text-lg font-display font-semibold tracking-wide text-wine break-all">
                   {artwork.certificate_number}
                 </p>
@@ -1404,10 +1431,42 @@ export function CertificateOfAuthenticity({
                 </div>
               )}
 
+              {artwork.image_dimensions && (
+                <div className="border-t border-ink/10 pt-3">
+                  <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-ink/50 font-serif mb-1.5">
+                    {imageDimensionsHeading(artwork.image_dimensions_label)}
+                  </p>
+                  <p className="text-sm sm:text-base font-serif text-ink break-words">
+                    {formatDimensions(artwork.image_dimensions)}
+                  </p>
+                </div>
+              )}
+
+              {artwork.classification && (
+                <div className="border-t border-ink/10 pt-3">
+                  <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-ink/50 font-serif mb-1.5">Classification</p>
+                  <p className="text-sm sm:text-base font-serif text-ink break-words">{artwork.classification}</p>
+                </div>
+              )}
+
+              {artwork.credit_line && (
+                <div className="border-t border-ink/10 pt-3">
+                  <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-ink/50 font-serif mb-1.5">Credit Line</p>
+                  <p className="text-sm sm:text-base font-serif text-ink break-words">{artwork.credit_line}</p>
+                </div>
+              )}
+
+              {artwork.accession_number && (
+                <div className="border-t border-ink/10 pt-3">
+                  <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-ink/50 font-serif mb-1.5">Accession Number</p>
+                  <p className="text-sm sm:text-base font-serif text-ink break-words tabular-nums">{artwork.accession_number}</p>
+                </div>
+              )}
+
               <div className="border-t border-ink/10 pt-3">
-                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-ink/50 font-serif mb-1.5">Date Certified</p>
+                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-ink/50 font-serif mb-1.5">{isRecord ? 'Date Recorded' : 'Date Certified'}</p>
                 <p className="text-sm sm:text-base font-serif text-ink break-words">
-                  {new Date(artwork.created_at).toLocaleDateString('en-US', {
+                  {new Date(artwork.certificate_issued_at || artwork.created_at).toLocaleDateString('en-US', {
                     year: 'numeric',
                     month: 'long',
                     day: 'numeric',
@@ -1908,8 +1967,60 @@ export function CertificateOfAuthenticity({
             );
           })()}
 
+          {/* Artist signature (Certificate of Authenticity only) */}
+          {certificateType === CERTIFICATE_TYPES.AUTHENTICITY && (
+            <div className="border-t border-ink/10 pt-8 mt-8 sm:mt-10 break-inside-avoid">
+              {signatureUrl ? (
+                <div className="max-w-xs">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={signatureUrl}
+                    alt={`Signature of ${artwork.signed_by_name || artwork.artist_name || 'the artist'}`}
+                    className="h-20 w-auto object-contain object-left"
+                  />
+                  <div className="mt-1 border-t border-ink/40 pt-1.5">
+                    <p className="font-serif text-sm text-ink">{artwork.signed_by_name || artwork.artist_name}</p>
+                    {artwork.signed_at && (
+                      <p className="font-serif text-xs text-ink/55">
+                        Signed{' '}
+                        {new Date(artwork.signed_at).toLocaleDateString('en-US', {
+                          year: 'numeric',
+                          month: 'long',
+                          day: 'numeric',
+                        })}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="max-w-xs">
+                  <div className="h-20" />
+                  <div className="border-t border-ink/40 pt-1.5">
+                    <p className="font-serif text-sm text-ink">{artwork.artist_name}</p>
+                    <p className="font-serif text-xs text-ink/55">Unsigned</p>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Authentication Statement */}
           <div className="border-t border-ink/10 pt-8 mt-8 sm:mt-10">
+            {isRecord ? (
+            <p className="text-sm font-serif text-ink/75 leading-relaxed mb-3 break-words">
+              This provenance record documents the artwork described above in the Provenance
+              registry
+              {isOwner ? (
+                <> under record number{' '}
+                <span className="font-semibold text-wine break-all">{artwork.certificate_number}</span>.
+                </>
+              ) : (
+                '.'
+              )}
+              {' '}It is a record of the work&apos;s history, not a certificate; a certificate can be
+              added to it later.
+            </p>
+            ) : (
             <p className="text-sm font-serif text-ink/75 leading-relaxed mb-3 break-words">
               This certifies that the artwork described above has been registered in the
               Provenance registry
@@ -1923,10 +2034,12 @@ export function CertificateOfAuthenticity({
               {' '}This certificate serves as a record of authenticity and provenance for the
               artwork.
             </p>
+            )}
             {isOwner && (
               <p className="text-xs text-ink/50 font-serif break-words">
-                This certificate is issued by Provenance and can be verified using the
-                certificate number above.
+                {isRecord
+                  ? 'This record is kept by Provenance and can be looked up using the record number above.'
+                  : 'This certificate is issued by Provenance and can be verified using the certificate number above.'}
               </p>
             )}
           </div>
@@ -1935,7 +2048,7 @@ export function CertificateOfAuthenticity({
           {!isOwner && user.data && (
             <div className="mt-8 pt-6 border-t border-ink/10 text-center print:hidden">
               <div className="flex flex-wrap gap-2 justify-center">
-                {(certificateType === CERTIFICATE_TYPES.SHOW || certificateType === CERTIFICATE_TYPES.OWNERSHIP) && canClaimAsArtist && (
+                {(certificateType === CERTIFICATE_TYPES.SHOW || certificateType === CERTIFICATE_TYPES.OWNERSHIP || certificateType === CERTIFICATE_TYPES.RECORD) && canClaimAsArtist && (
                   <ClaimAsArtistDialog artworkId={artwork.id} />
                 )}
                 <EditArtworkDialog 

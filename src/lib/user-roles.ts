@@ -69,6 +69,8 @@ export const CERTIFICATE_TYPES = {
   AUTHENTICITY: 'authenticity',
   SHOW: 'show',
   OWNERSHIP: 'ownership',
+  /** A provenance record with no certificate issued yet (artist, gallery or institution). */
+  RECORD: 'record',
 } as const;
 
 export type CertificateType = typeof CERTIFICATE_TYPES[keyof typeof CERTIFICATE_TYPES];
@@ -79,6 +81,7 @@ export type CertificateType = typeof CERTIFICATE_TYPES[keyof typeof CERTIFICATE_
  */
 export const GALLERY_REGISTRY_THUMBNAIL_CERT_TYPES: readonly CertificateType[] = [
   CERTIFICATE_TYPES.SHOW,
+  CERTIFICATE_TYPES.RECORD,
   CERTIFICATE_TYPES.OWNERSHIP,
   CERTIFICATE_TYPES.AUTHENTICITY,
 ];
@@ -100,14 +103,55 @@ export function certificateEligibleForRegistryPhoto(
   if (mode === USER_ROLES.GALLERY) {
     return (GALLERY_REGISTRY_THUMBNAIL_CERT_TYPES as readonly string[]).includes(certificateType);
   }
-  return certificateType === CERTIFICATE_TYPES.AUTHENTICITY;
+  return (
+    certificateType === CERTIFICATE_TYPES.AUTHENTICITY ||
+    certificateType === CERTIFICATE_TYPES.RECORD
+  );
 }
 
+/**
+ * The certificate this role issues: COS for galleries/institutions, COO for
+ * collectors, COA for artists. Artists, galleries and institutions now create a
+ * provenance record first and issue this certificate only when they choose to
+ * (see getNewArtworkCertificateType / getOptionalCertificateFor).
+ */
 export function getCertificateTypeForRole(role: UserRole | null): CertificateType {
   if (role === USER_ROLES.GALLERY) return CERTIFICATE_TYPES.SHOW;
   if (role === USER_ROLES.INSTITUTION) return CERTIFICATE_TYPES.SHOW;
   if (role === USER_ROLES.COLLECTOR) return CERTIFICATE_TYPES.OWNERSHIP;
   return CERTIFICATE_TYPES.AUTHENTICITY;
+}
+
+/**
+ * The certificate a role may optionally add to a provenance record, or null when
+ * the role always issues its certificate (collectors → Certificate of Ownership).
+ */
+export function getOptionalCertificateFor(
+  role: UserRole | null,
+): typeof CERTIFICATE_TYPES.AUTHENTICITY | typeof CERTIFICATE_TYPES.SHOW | null {
+  if (role === USER_ROLES.COLLECTOR) return null;
+  if (role === USER_ROLES.GALLERY || role === USER_ROLES.INSTITUTION) return CERTIFICATE_TYPES.SHOW;
+  return CERTIFICATE_TYPES.AUTHENTICITY;
+}
+
+/** `certificate_type` for a newly created artwork: a provenance record unless a certificate was asked for. */
+export function getNewArtworkCertificateType(
+  role: UserRole | null,
+  withCertificate: boolean,
+): CertificateType {
+  const optional = getOptionalCertificateFor(role);
+  if (!optional) return getCertificateTypeForRole(role);
+  return withCertificate ? optional : CERTIFICATE_TYPES.RECORD;
+}
+
+/** Certificate types shown in a role's collection: its own certificate plus provenance records. */
+export function getCollectionCertificateTypesForRole(role: UserRole | null): CertificateType[] {
+  const own = getCertificateTypeForRole(role);
+  return getOptionalCertificateFor(role) ? [own, CERTIFICATE_TYPES.RECORD] : [own];
+}
+
+export function isProvenanceRecord(type: string | null | undefined): boolean {
+  return type === CERTIFICATE_TYPES.RECORD;
 }
 
 /**
@@ -132,18 +176,30 @@ export function getCertificateTypeLabel(type: CertificateType | string): string 
     [CERTIFICATE_TYPES.AUTHENTICITY]: 'Certificate of Authenticity',
     [CERTIFICATE_TYPES.SHOW]: 'Certificate of Show',
     [CERTIFICATE_TYPES.OWNERSHIP]: 'Certificate of Ownership',
+    [CERTIFICATE_TYPES.RECORD]: 'Provenance Record',
     collection: 'Certificate of Ownership', // legacy value
   };
   return labels[type] || labels[CERTIFICATE_TYPES.AUTHENTICITY];
 }
 
-/** Button label when creating certificates: "Create Certificate of Show" / "Create 3 Certificates of Show" etc. */
-export function getCreateCertificateButtonLabel(role: UserRole | null, count: number): string {
-  const type = getCertificateTypeForRole(role);
-  const suffix = getCertificateTypeLabel(type).replace(/^Certificate of /i, ''); // "Show" | "Ownership" | "Authenticity"
+/**
+ * Submit label for the add-artwork form: "Create provenance record",
+ * "Create 3 provenance records with Certificates of Show", "Create 2 Certificates of Ownership".
+ */
+export function getCreateCertificateButtonLabel(
+  role: UserRole | null,
+  count: number,
+  withCertificate = false,
+): string {
   const plural = count !== 1;
-  const certWord = plural ? 'Certificates' : 'Certificate';
   const prefix = count > 0 ? `Create ${count} ` : 'Create ';
-  return `${prefix}${certWord} of ${suffix}`;
+  const optional = getOptionalCertificateFor(role);
+  if (!optional) {
+    const suffix = getCertificateTypeLabel(getCertificateTypeForRole(role)).replace(/^Certificate of /i, '');
+    return `${prefix}${plural ? 'Certificates' : 'Certificate'} of ${suffix}`;
+  }
+  const base = `${prefix}provenance ${plural ? 'records' : 'record'}`;
+  if (!withCertificate) return base;
+  const suffix = getCertificateTypeLabel(optional).replace(/^Certificate of /i, '');
+  return `${base} with ${plural ? 'Certificates' : 'Certificate'} of ${suffix}`;
 }
-

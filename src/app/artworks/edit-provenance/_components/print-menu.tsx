@@ -40,7 +40,8 @@ import { buildZineHtml, type ZineOptions } from '~/app/exhibitions/_helpers/zine
 import { getArtworkArtistBios } from '../_actions/get-artwork-artist-bios';
 import { loadCollectionQrStyle, QrSheetDialog, saveCollectionQrStyle } from './qr-sheet-dialog';
 import { NfcBatchWriteDialog } from '~/components/nfc/nfc-write-dialogs';
-import { formatDimensions } from '~/lib/dimensions';
+import { formatAllDimensions } from '~/lib/dimensions';
+import { formatCreditLine } from '~/lib/credit-line';
 
 const LABEL_OPTIONS_KEY = 'provenance.collection.wallLabelOptions';
 const BIO_EDITS_KEY = 'provenance.collection.artistBios';
@@ -100,6 +101,10 @@ export type ArtworkForPrintMenu = {
   dimensions: string | null;
   edition: string | null;
   owned_by: string | null;
+  credit_line?: string | null;
+  accession_number?: string | null;
+  image_dimensions?: string | null;
+  image_dimensions_label?: string | null;
   description: string | null;
   image_url: string | null;
   former_owners: string | null;
@@ -129,6 +134,18 @@ export type ArtworkFormDataForPrintMenu = {
 
 // ── Wall Labels ───────────────────────────────────────────────────────────────
 
+/** Museum credit line when set, else the owner, followed by the accession number. */
+function collectionCreditLine(
+  artwork: ArtworkForPrintMenu,
+  form: ArtworkFormDataForPrintMenu | undefined,
+): string | null {
+  return formatCreditLine({
+    creditLine: artwork.credit_line,
+    ownedBy: mergeField(form?.owned_by, artwork.owned_by),
+    accessionNumber: artwork.accession_number,
+  });
+}
+
 /** A collection work as a wall label, with unsaved form edits taking precedence. */
 function collectionLabelItem(
   artwork: ArtworkForPrintMenu,
@@ -143,8 +160,10 @@ function collectionLabelItem(
     dimensions: mergeField(form?.dimensions, artwork.dimensions) || null,
     edition: mergeField(form?.edition, artwork.edition) || null,
     price: mergeField(form?.value, artwork.value) || null,
-    credit_line: mergeField(form?.owned_by, artwork.owned_by) || null,
+    credit_line: collectionCreditLine(artwork, form),
     description: mergeField(form?.description, artwork.description) || null,
+    image_dimensions: artwork.image_dimensions ?? null,
+    image_dimensions_label: artwork.image_dimensions_label ?? null,
   };
 }
 
@@ -195,7 +214,9 @@ function collectionCatalogItem(
     dimensions: mergeField(form?.dimensions, artwork.dimensions) || null,
     edition: mergeField(form?.edition, artwork.edition) || null,
     description: mergeField(form?.description, artwork.description) || null,
-    credit_line: mergeField(form?.owned_by, artwork.owned_by) || null,
+    credit_line: collectionCreditLine(artwork, form),
+    image_dimensions: artwork.image_dimensions ?? null,
+    image_dimensions_label: artwork.image_dimensions_label ?? null,
     image_url: artwork.image_url,
     // Only values marked public go in the price list.
     price: isPublic && value ? value : null,
@@ -220,7 +241,7 @@ function buildChecklistOnlyHtml(
     const artist = escapeHtml(mergeField(form?.artist_name, artwork.artist_name));
     const year   = getYear(form?.creation_date || artwork.creation_date);
     const medium = escapeHtml(mergeField(form?.medium, artwork.medium));
-    const dims   = escapeHtml(formatDimensions(mergeField(form?.dimensions, artwork.dimensions)));
+    const dims   = escapeHtml(formatAllDimensions(mergeField(form?.dimensions, artwork.dimensions), artwork.image_dimensions, artwork.image_dimensions_label));
     return `<tr><td class="num">${idx + 1}</td><td class="title-cell">${title}${year ? `, ${year}` : ''}</td><td>${artist}</td><td>${medium}</td><td>${dims}</td></tr>`;
   }).join('');
 

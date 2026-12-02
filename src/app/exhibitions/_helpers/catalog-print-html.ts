@@ -1,7 +1,7 @@
 import { formatPrintPrice } from '~/lib/print-price';
 import { parseDateOnly } from '~/lib/parse-date-only';
 import { sortWorks, type WorkSort } from './work-order';
-import { formatDimensions } from '~/lib/dimensions';
+import { formatAllDimensions } from '~/lib/dimensions';
 
 /**
  * Printed catalogs for an exhibition or a selection of collection works, in
@@ -49,6 +49,9 @@ export type CatalogItem = {
   description: string | null;
   /** Owner, collection or credit line. */
   credit_line: string | null;
+  /** Second set of dimensions (image/sheet/plate/frame). */
+  image_dimensions?: string | null;
+  image_dimensions_label?: string | null;
   image_url: string | null;
   /** Raw price text, only when it may be printed (public); formatted with formatPrintPrice. */
   price: string | null;
@@ -211,7 +214,7 @@ function prepare(items: CatalogItem[], options: CatalogOptions, qrSvgs: Map<stri
       year,
       titleLine: year ? `${title}, ${year}` : title,
       medium: esc(item.medium?.trim()),
-      dimensions: esc(formatDimensions(item.dimensions)),
+      dimensions: esc(formatAllDimensions(item.dimensions, item.image_dimensions, item.image_dimensions_label)),
       edition: esc(item.edition?.trim()),
       credit: esc(item.credit_line?.trim()),
       description: options.descriptions ? esc(item.description?.trim()) : '',

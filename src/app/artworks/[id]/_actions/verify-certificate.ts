@@ -52,7 +52,7 @@ export async function verifyCertificate(artworkId: string): Promise<VerifyCertif
 
     // Check if user owns this artwork or is a gallery team member (for Certificates of Show)
     const isOwner = artwork.account_id === user.id;
-    const isGalleryTeamMember = artwork.gallery_profile_id && artwork.certificate_type === 'show' && await canManageGallery(user.id, artwork.gallery_profile_id);
+    const isGalleryTeamMember = artwork.gallery_profile_id && (artwork.certificate_type === 'show' || artwork.certificate_type === 'record') && await canManageGallery(user.id, artwork.gallery_profile_id);
     if (!isOwner && !isGalleryTeamMember) {
       return { success: false, error: 'You can only verify certificates for your own artworks' };
     }
@@ -62,13 +62,14 @@ export async function verifyCertificate(artworkId: string): Promise<VerifyCertif
       return { success: false, error: 'Certificate is not ready for verification' };
     }
 
-    // Update artwork with verification; once artist claimed and owner approved, it becomes Certificate of Authenticity
+    // Update artwork with verification; once artist claimed and owner approved, a Certificate of Show
+    // becomes a Certificate of Authenticity. A provenance record stays a record: no certificate was issued.
     const { error: updateError } = await asUntyped(client)
       .from('artworks' as any)
       .update({
         verified_by_owner_at: new Date().toISOString(),
         certificate_status: 'verified',
-        certificate_type: 'authenticity',
+        ...(artwork.certificate_type === 'record' ? {} : { certificate_type: 'authenticity' }),
       })
       .eq('id', artworkId);
 

@@ -12,6 +12,8 @@ import { getUserGalleryProfiles } from '~/app/artworks/add/_actions/get-user-gal
 import {
   getUserRole,
   getCertificateTypeForRole,
+  getCollectionCertificateTypesForRole,
+  CERTIFICATE_TYPES,
   isTeamProfileRole,
   USER_ROLES,
   type UserRole,
@@ -83,12 +85,23 @@ export default async function MyArtworksPage({
        medium, dimensions, former_owners, auction_history, exhibition_history,
        historic_context, celebrity_notes, is_public, value, value_is_public,
        edition, production_location, owned_by, owned_by_is_public, sold_by, sold_by_is_public,
+       classification, credit_line, accession_number, image_dimensions, image_dimensions_label,
        image_url, created_at, is_sold, display_order, certificate_type, status, links`;
 
   // Determine the certificate type that matches the active perspective so the
   // collection only shows relevant cert types (COA for artists, COO for
   // collectors, COS for gallery/institution team members).
   const certFilter = getCertificateTypeForRole(activeRole);
+  // Artists, galleries and institutions also see their provenance records
+  // (no certificate issued yet). An artist's own records are the ones not
+  // posted under a gallery/institution profile.
+  const certTypes = getCollectionCertificateTypesForRole(activeRole);
+  const hasRecords = certTypes.includes(CERTIFICATE_TYPES.RECORD);
+  const certOrFilter = hasRecords
+    ? activeRole === 'gallery' || activeRole === 'institution'
+      ? `certificate_type.in.(${certTypes.join(',')})`
+      : `certificate_type.eq.${certFilter},and(certificate_type.eq.${CERTIFICATE_TYPES.RECORD},gallery_profile_id.is.null)`
+    : `certificate_type.eq.${certFilter}`;
 
   const isGalleryMode =
     activeRole === 'gallery' || activeRole === 'institution';
@@ -123,7 +136,7 @@ export default async function MyArtworksPage({
       .select(artworkCollectionSelect)
       .in('gallery_profile_id', galleryProfileIds)
       .eq('status', 'verified')
-      .eq('certificate_type', certFilter)
+      .or(certOrFilter)
       .order('display_order', { ascending: true, nullsFirst: false })
       .order('created_at', { ascending: false });
     artworksResult = { data: data ?? [], error };
@@ -135,7 +148,7 @@ export default async function MyArtworksPage({
       .select(artworkCollectionSelect)
       .eq('account_id', user.id)
       .eq('status', 'verified')
-      .eq('certificate_type', certFilter)
+      .or(certOrFilter)
       .order('display_order', { ascending: true, nullsFirst: false })
       .order('created_at', { ascending: false });
     artworksResult = { data: data ?? [], error };
@@ -194,7 +207,7 @@ export default async function MyArtworksPage({
         .from('artworks')
         .select(artworkCollectionSelect)
         .in('id', showArtworkIds)
-        .eq('certificate_type', certFilter)
+        .or(certOrFilter)
         .eq('status', 'draft');
 
       if (isGalleryMode && galleryProfileIds.length > 0) {

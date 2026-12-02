@@ -74,20 +74,20 @@ export function AddArtworkPageContent({
       case USER_ROLES.ARTIST:
         return {
           title: 'Add Your Artwork',
-          description: 'Upload your artwork and create a certificate of authenticity. As the artist, you can claim and verify certificates immediately.',
-          info: 'You are adding artwork as an Artist. The certificate will be automatically verified since you are the creator.',
+          description: 'Upload your artwork to create a provenance record. Add a signed Certificate of Authenticity now or any time later.',
+          info: 'You are adding artwork as an Artist. Your record is verified right away since you are the creator.',
         };
       case USER_ROLES.GALLERY:
         return {
           title: 'Add Artwork to Your Gallery',
-          description: 'Upload artwork for your gallery. The certificate will need to be claimed by the artist before it can be verified.',
-          info: 'You are adding artwork as a Gallery. The artist will need to claim the certificate before it can be verified.',
+          description: 'Upload artwork for your gallery to create a provenance record. Add a Certificate of Show now or later.',
+          info: 'You are adding artwork as a Gallery. The artist will need to claim the record before it can be verified.',
         };
       case USER_ROLES.INSTITUTION:
         return {
           title: 'Add Artwork to Your Institution',
-          description: 'Upload artwork on behalf of your institution. A certificate of exhibition will be created and the artist will need to claim it before it can be verified.',
-          info: 'You are adding artwork as an Institution. The artist will need to claim the certificate before it can be verified.',
+          description: 'Upload artwork on behalf of your institution to create a provenance record, with accession number and credit line. Add a Certificate of Show now or later.',
+          info: 'You are adding artwork as an Institution. The artist will need to claim the record before it can be verified.',
         };
       case USER_ROLES.COLLECTOR:
         return {
@@ -98,7 +98,7 @@ export function AddArtworkPageContent({
       default:
         return {
           title: 'Add Artwork or Collectible',
-          description: 'Upload an image and create a certificate of authenticity for your artwork',
+          description: 'Upload an image to create a provenance record for your artwork',
           info: null,
         };
     }

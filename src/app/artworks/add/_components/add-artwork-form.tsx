@@ -39,7 +39,14 @@ import { isNativePlatform } from '~/lib/capacitor/is-native';
 import { gtmService } from '~/lib/gtm';
 import { asUntyped } from '~/lib/supabase-untyped';
 import type { UserRole } from '~/lib/user-roles';
-import { USER_ROLES, getCreateCertificateButtonLabel, isTeamProfileRole } from '~/lib/user-roles';
+import {
+  CERTIFICATE_TYPES,
+  USER_ROLES,
+  getCreateCertificateButtonLabel,
+  getOptionalCertificateFor,
+  isTeamProfileRole,
+} from '~/lib/user-roles';
+import { AccessionNumbersField, CatalogueFields, CertificateOptionField } from './catalogue-fields';
 
 import { GallerySelector } from '../../[id]/edit/_components/gallery-selector';
 import { createArtworksBatch } from '../_actions/create-artworks-batch';
@@ -59,6 +66,8 @@ type ImagePreview = {
   file: File;
   preview: string;
   title: string;
+  /** Institution/gallery accession number for this work. */
+  accessionNumber?: string;
   location?: {
     latitude: number;
     longitude: number;
@@ -412,6 +421,13 @@ export function AddArtworkForm({
     soldBy: '',
     soldByIsPublic: false,
     sourceCoaCertificateNumber: '',
+    // Museum catalogue fields
+    classification: '',
+    creditLine: '',
+    imageDimensions: '',
+    imageDimensionsLabel: 'image',
+    // Provenance record by default; opt in to a Certificate of Show / Authenticity
+    withCertificate: false,
     // Sales & Inquiries
     inquireEnabled: true,
     forSale: false,
@@ -513,6 +529,11 @@ export function AddArtworkForm({
 
   // Galleries, institutions and collectors name someone else as the artist: pick them
   // from Provenance (or add them) so the work is linked to the right account.
+  // Certificate the poster may add to the provenance record (null: collectors always issue a COO).
+  const optionalCertificate = selectedManagedArtist
+    ? CERTIFICATE_TYPES.AUTHENTICITY
+    : getOptionalCertificateFor(userRole);
+
   const usesArtistPicker =
     !selectedManagedArtist &&
     (isTeamProfileRole(userRole) || userRole === USER_ROLES.COLLECTOR);
@@ -790,6 +811,7 @@ export function AddArtworkForm({
           chunk.forEach((img) => {
             formDataToSend.append('images', img.file);
             formDataToSend.append('titles', img.title);
+            formDataToSend.append('accessionNumbers', img.accessionNumber ?? '');
             formDataToSend.append(
               'locations',
               img.location ? JSON.stringify(img.location) : '',
@@ -807,6 +829,11 @@ export function AddArtworkForm({
           formDataToSend.append('creationDate', formData.creationDate);
           formDataToSend.append('isPublic', formData.isPublic.toString());
           formDataToSend.append('dimensions', formData.dimensions);
+          formDataToSend.append('imageDimensions', formData.imageDimensions);
+          formDataToSend.append('imageDimensionsLabel', formData.imageDimensionsLabel);
+          formDataToSend.append('classification', formData.classification);
+          formDataToSend.append('creditLine', formData.creditLine);
+          formDataToSend.append('withCertificate', String(optionalCertificate !== null && formData.withCertificate));
           formDataToSend.append('formerOwners', formData.formerOwners);
           formDataToSend.append('auctionHistory', formData.auctionHistory);
           formDataToSend.append(
@@ -1505,6 +1532,15 @@ export function AddArtworkForm({
                 />
               </div>
 
+              <CatalogueFields
+                classification={formData.classification}
+                creditLine={formData.creditLine}
+                imageDimensions={formData.imageDimensions}
+                imageDimensionsLabel={formData.imageDimensionsLabel}
+                showCreditLine={isTeamProfileRole(userRole) && !selectedManagedArtist}
+                onChange={(patch) => setFormData((prev) => ({ ...prev, ...patch }))}
+              />
+
               <div className="space-y-2">
                 <Label htmlFor="formerOwners">Former Owners</Label>
                 <ArtworkTextTypeahead
@@ -1566,7 +1602,7 @@ export function AddArtworkForm({
                     onChange={(e) =>
                       setFormData({ ...formData, edition: e.target.value })
                     }
-                    placeholder="e.g., 1/10, Limited Edition, Unique, AP (Artist's Proof)"
+                    placeholder="e.g., 1/10, Artist's proof 4 of 5, Unique"
                     className="font-serif"
                   />
                 </div>
@@ -1628,6 +1664,23 @@ export function AddArtworkForm({
       </Accordion>
 
       {!selectedManagedArtist && isTeamProfileRole(userRole) && (
+        <AccessionNumbersField
+          items={imagePreviews.map((img) => ({
+            title: img.title,
+            accessionNumber: img.accessionNumber ?? '',
+          }))}
+          galleryProfileId={formData.galleryProfileId || null}
+          artistName={formData.artistPerson?.name ?? formData.artistName}
+          creationYear={formData.creationDate ? new Date(formData.creationDate).getFullYear() : null}
+          onChange={(index, value) =>
+            setImagePreviews((prev) =>
+              prev.map((img, i) => (i === index ? { ...img, accessionNumber: value } : img)),
+            )
+          }
+        />
+      )}
+
+      {!selectedManagedArtist && isTeamProfileRole(userRole) && (
         <div className="space-y-2">
           <Label htmlFor="sourceCoaCertificateNumber">
             Link to Certificate of Authenticity (optional)
@@ -1646,7 +1699,7 @@ export function AddArtworkForm({
           />
           <p className="text-ink/60 font-serif text-xs">
             Enter an artist&apos;s verified certificate number to copy
-            provenance and link this Certificate of Show to that work.
+            provenance and link this record to that work.
           </p>
         </div>
       )}
@@ -1929,6 +1982,15 @@ export function AddArtworkForm({
         </div>
       </div>
 
+      {optionalCertificate ? (
+        <CertificateOptionField
+          certificate={optionalCertificate}
+          checked={formData.withCertificate}
+          onCheckedChange={(withCertificate) => setFormData((prev) => ({ ...prev, withCertificate }))}
+          collectSignature={optionalCertificate === CERTIFICATE_TYPES.AUTHENTICITY && !selectedManagedArtist}
+        />
+      ) : null}
+
       <div className="flex gap-4 pt-4">
         <Button
           type="submit"
@@ -1938,10 +2000,11 @@ export function AddArtworkForm({
           {pending
             ? uploadProgress
               ? `Uploading batch ${uploadProgress.batch} of ${uploadProgress.totalBatches}…`
-              : `Creating ${imagePreviews.length} ${imagePreviews.length === 1 ? 'Certificate' : 'Certificates'}…`
+              : `Creating ${imagePreviews.length} ${optionalCertificate ? (imagePreviews.length === 1 ? 'record' : 'records') : imagePreviews.length === 1 ? 'Certificate' : 'Certificates'}…`
             : getCreateCertificateButtonLabel(
-                userRole ?? null,
+                selectedManagedArtist ? USER_ROLES.ARTIST : (userRole ?? null),
                 imagePreviews.length,
+                formData.withCertificate,
               )}
         </Button>
         <Button

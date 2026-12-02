@@ -11,7 +11,7 @@ import { sendCertificationEmail } from '~/lib/email';
 import {
   getUserRole,
   USER_ROLES,
-  getCertificateTypeForRole,
+  getNewArtworkCertificateType,
   getInitialCertificateStatus,
   posterRequiresArtistClaim,
 } from '~/lib/user-roles';
@@ -91,7 +91,7 @@ export async function createArtwork(formData: FormData, userId: string) {
     if (lockError) {
       return { error: lockError };
     }
-    const certificateType = getCertificateTypeForRole(userRole);
+    const certificateType = getNewArtworkCertificateType(userRole, formData.get('withCertificate') === 'true');
     const looksUpArtistAccount =
       userRole === USER_ROLES.COLLECTOR || posterRequiresArtistClaim(userRole);
     const certificateStatus = getInitialCertificateStatus(userRole);

@@ -27,6 +27,7 @@ import { resolveArtist } from '~/lib/people/resolve-artist';
 import { resolveOwnerColumns } from '~/lib/people/resolve-owner';
 import type { PersonValue } from '~/lib/people/types';
 import { normalizeDimensionsInput } from '~/lib/dimensions';
+import { normalizeAccessionNumber } from '~/lib/accession-number';
 
 export async function updateProvenance(
   artworkId: string,
@@ -44,6 +45,11 @@ export async function updateProvenance(
     medium?: string;
     creationDate?: string;
     dimensions?: string;
+    imageDimensions?: string;
+    imageDimensionsLabel?: string;
+    classification?: string;
+    creditLine?: string;
+    accessionNumber?: string;
     formerOwners?: string;
     auctionHistory?: string;
     exhibitionHistory?: string;
@@ -115,6 +121,11 @@ export async function updateProvenance(
         medium,
         creation_date,
         dimensions,
+        image_dimensions,
+        image_dimensions_label,
+        classification,
+        credit_line,
+        accession_number,
         former_owners,
         auction_history,
         exhibition_history,
@@ -173,6 +184,11 @@ export async function updateProvenance(
       medium: 'medium',
       creationDate: 'creation_date',
       dimensions: 'dimensions',
+      imageDimensions: 'image_dimensions',
+      imageDimensionsLabel: 'image_dimensions_label',
+      classification: 'classification',
+      creditLine: 'credit_line',
+      accessionNumber: 'accession_number',
       formerOwners: 'former_owners',
       auctionHistory: 'auction_history',
       exhibitionHistory: 'exhibition_history',
@@ -244,6 +260,21 @@ export async function updateProvenance(
     }
     if (provenance.dimensions !== undefined) {
       updateData.dimensions = normalizeDimensionsInput(provenance.dimensions) || null;
+    }
+    if (provenance.imageDimensions !== undefined) {
+      updateData.image_dimensions = normalizeDimensionsInput(provenance.imageDimensions) || null;
+    }
+    if (provenance.imageDimensionsLabel !== undefined) {
+      updateData.image_dimensions_label = provenance.imageDimensionsLabel?.trim() || null;
+    }
+    if (provenance.classification !== undefined) {
+      updateData.classification = provenance.classification?.trim() || null;
+    }
+    if (provenance.creditLine !== undefined) {
+      updateData.credit_line = provenance.creditLine?.trim() || null;
+    }
+    if (provenance.accessionNumber !== undefined) {
+      updateData.accession_number = normalizeAccessionNumber(provenance.accessionNumber);
     }
     if (provenance.formerOwners !== undefined) {
       updateData.former_owners = provenance.formerOwners || null;
@@ -354,6 +385,9 @@ export async function updateProvenance(
         userId: user.id,
         error,
       });
+      if (error.code === '23505' && /accession/i.test(error.message ?? '')) {
+        return { error: 'That accession number is already used by another work.' };
+      }
       return { error: error.message || 'Failed to update provenance' };
     }
 

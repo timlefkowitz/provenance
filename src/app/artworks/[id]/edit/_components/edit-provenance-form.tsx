@@ -21,6 +21,8 @@ import { CERTIFICATE_TYPES } from '~/lib/user-roles';
 import { PersonPicker, personValueFromColumns, type PersonValue } from '~/components/person-picker';
 import { invitePeopleForArtworks } from '~/app/artworks/_actions/invite-people-for-artworks';
 import { DimensionsInput } from '~/components/dimensions-input';
+import { CatalogueFields } from '~/app/artworks/add/_components/catalogue-fields';
+import { validateAccessionNumber } from '~/lib/accession-number';
 import {
   FIELD_LABEL,
   FIELD_INPUT,
@@ -58,6 +60,12 @@ type Artwork = {
   owned_by_is_public: boolean | null;
   sold_by: string | null;
   sold_by_is_public: boolean | null;
+  gallery_profile_id?: string | null;
+  classification?: string | null;
+  credit_line?: string | null;
+  accession_number?: string | null;
+  image_dimensions?: string | null;
+  image_dimensions_label?: string | null;
 };
 
 const SWITCH = 'data-[state=checked]:bg-editorial-ink data-[state=unchecked]:bg-editorial-ink/15';
@@ -116,6 +124,11 @@ export function EditProvenanceForm({
     artistInviteEmail: '',
     creationDate: artwork.creation_date || '',
     dimensions: artwork.dimensions || '',
+    imageDimensions: artwork.image_dimensions || '',
+    imageDimensionsLabel: artwork.image_dimensions_label || 'image',
+    classification: artwork.classification || '',
+    creditLine: artwork.credit_line || '',
+    accessionNumber: artwork.accession_number || '',
     formerOwners: artwork.former_owners || '',
     auctionHistory: artwork.auction_history || '',
     exhibitionHistory: artwork.exhibition_history || '',
@@ -168,7 +181,8 @@ export function EditProvenanceForm({
             ownerTouched &&
             ownerPerson &&
             (artwork.certificate_type === CERTIFICATE_TYPES.AUTHENTICITY ||
-              artwork.certificate_type === CERTIFICATE_TYPES.SHOW);
+              artwork.certificate_type === CERTIFICATE_TYPES.SHOW ||
+              artwork.certificate_type === CERTIFICATE_TYPES.RECORD);
           if (inviteOwner) {
             try {
               await invitePeopleForArtworks({ artworkIds: [artwork.id], owner: ownerPerson });
@@ -189,9 +203,12 @@ export function EditProvenanceForm({
     });
   };
 
-  const canSendArtistInvite =
+  // Posted by a gallery/institution (a Certificate of Show or its provenance record).
+  const isTeamRecord =
     artwork.certificate_type === CERTIFICATE_TYPES.SHOW ||
-    artwork.certificate_type === CERTIFICATE_TYPES.OWNERSHIP;
+    (artwork.certificate_type === CERTIFICATE_TYPES.RECORD && !!artwork.gallery_profile_id);
+  const canSendArtistInvite =
+    isTeamRecord || artwork.certificate_type === CERTIFICATE_TYPES.OWNERSHIP;
   // Someone else's work whose artist isn't locked to an approving artist.
   const canPickArtist = canSendArtistInvite && !approverName;
 
@@ -388,13 +405,40 @@ export function EditProvenanceForm({
             />
           </div>
 
+          <CatalogueFields
+            classification={formData.classification}
+            creditLine={formData.creditLine}
+            imageDimensions={formData.imageDimensions}
+            imageDimensionsLabel={formData.imageDimensionsLabel}
+            showCreditLine={isTeamRecord}
+            onChange={(patch) => setFormData((prev) => ({ ...prev, ...patch }))}
+          />
+
+          {isTeamRecord && (
+            <div className="space-y-2">
+              <Label htmlFor="accessionNumber" className={FIELD_LABEL}>Accession Number</Label>
+              <Input
+                id="accessionNumber"
+                value={formData.accessionNumber}
+                onChange={(e) => setFormData({ ...formData, accessionNumber: e.target.value })}
+                placeholder="e.g., 2017.01.12"
+                className={FIELD_INPUT}
+              />
+              {validateAccessionNumber(formData.accessionNumber) === 'nonstandard' && (
+                <p className="text-xs text-amber-700">
+                  Doesn&apos;t follow the year.artist.piece format. That&apos;s fine for older numbers.
+                </p>
+              )}
+            </div>
+          )}
+
           <div className="space-y-2">
             <Label htmlFor="edition" className={FIELD_LABEL}>Edition</Label>
             <Input
               id="edition"
               value={formData.edition}
               onChange={(e) => setFormData({ ...formData, edition: e.target.value })}
-              placeholder="e.g., 1/10, Unique, AP"
+              placeholder="e.g., 1/10, Artist's proof 4 of 5, Unique"
               className={FIELD_INPUT}
             />
           </div>

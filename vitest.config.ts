@@ -46,6 +46,7 @@ export default defineConfig({
       'src/lib/artwork-image-edit.test.ts',
       'src/lib/dimensions.test.ts',
       'src/lib/mediums.test.ts',
+      'src/lib/accession-number.test.ts',
       'src/lib/provenance/**/*.test.ts',
       'src/lib/valuation/provenance-value.test.ts',
       'src/lib/valuation/load-chain-provenance-values.test.ts',

@@ -16,6 +16,11 @@ export async function batchUpdateProvenance(
     creationDate?: string;
     medium?: string;
     dimensions?: string;
+    imageDimensions?: string;
+    imageDimensionsLabel?: string;
+    classification?: string;
+    creditLine?: string;
+    accessionNumber?: string;
     formerOwners?: string;
     auctionHistory?: string;
     exhibitionHistory?: string;

@@ -116,8 +116,33 @@ export function convert(values: number[], from: DimensionUnit, to: DimensionUnit
   return from === 'in' ? values.map((v) => v * CM_PER_INCH) : values.map((v) => v / CM_PER_INCH);
 }
 
+/**
+ * Museum display style: inches as a mixed fraction to the nearest 1/8
+ * ("21 3/4"), centimetres to two decimals ("55.25").
+ */
+export function formatDisplayNumber(n: number, unit: DimensionUnit): string {
+  if (unit === 'cm') {
+    const r = Math.round((n + 1e-9) * 100) / 100;
+    return String(r);
+  }
+  const eighths = Math.round(n * 8);
+  const whole = Math.floor(eighths / 8);
+  let num = eighths % 8;
+  if (num === 0) return String(whole);
+  let den = 8;
+  while (num % 2 === 0) {
+    num /= 2;
+    den /= 2;
+  }
+  return whole > 0 ? `${whole} ${num}/${den}` : `${num}/${den}`;
+}
+
 function joinValues(values: number[], unit: DimensionUnit): string {
   return `${values.map(formatNumber).join(' × ')} ${unit}`;
+}
+
+function joinDisplayValues(values: number[], unit: DimensionUnit): string {
+  return `${values.map((v) => formatDisplayNumber(v, unit)).join(' × ')} ${unit}`;
 }
 
 /** Canonical stored form, in the entered unit: "30 × 40 in", "76 × 101.5 cm, framed". */
@@ -143,9 +168,11 @@ export function formatDimensions(input: string | null | undefined, opts: FormatO
   if (!parsed) return input.trim();
   const primary = opts.primary ?? parsed.unit;
   const secondary: DimensionUnit = primary === 'in' ? 'cm' : 'in';
-  const main = joinValues(convert(parsed.values, parsed.unit, primary), primary);
+  const main = joinDisplayValues(convert(parsed.values, parsed.unit, primary), primary);
   const both = opts.both ?? true;
-  const pair = both ? `${main} (${joinValues(convert(parsed.values, parsed.unit, secondary), secondary)})` : main;
+  const pair = both
+    ? `${main} (${joinDisplayValues(convert(parsed.values, parsed.unit, secondary), secondary)})`
+    : main;
   return parsed.note ? `${pair}, ${parsed.note}` : pair;
 }
 
@@ -193,4 +220,29 @@ export function splitDimensionsForEditing(
   if (!parsed) return { text: value?.trim() ?? '', unit: null };
   const nums = parsed.values.map(formatNumber).join(' × ');
   return { text: parsed.note ? `${nums}, ${parsed.note}` : nums, unit: parsed.unit };
+}
+
+export const IMAGE_DIMENSION_LABELS = ['image', 'sheet', 'plate', 'frame'] as const;
+export type ImageDimensionLabel = (typeof IMAGE_DIMENSION_LABELS)[number];
+
+/**
+ * Object dimensions plus an optional second set for print and labels:
+ * "21 3/4 × 29 5/8 in (55.25 × 75.25 cm); sheet: 19 1/2 × 27 1/2 in (49.53 × 69.85 cm)".
+ */
+export function formatAllDimensions(
+  dimensions: string | null | undefined,
+  imageDimensions?: string | null,
+  imageLabel?: string | null,
+): string {
+  const main = formatDimensions(dimensions);
+  const second = formatDimensions(imageDimensions);
+  if (!second) return main;
+  const tagged = `${(imageLabel || 'image').trim()}: ${second}`;
+  return main ? `${main}; ${tagged}` : tagged;
+}
+
+/** Heading for the second set of dimensions: "Image Dimensions", "Sheet Dimensions"… */
+export function imageDimensionsHeading(label: string | null | undefined): string {
+  const l = (label || 'image').trim();
+  return `${l.charAt(0).toUpperCase()}${l.slice(1)} Dimensions`;
 }

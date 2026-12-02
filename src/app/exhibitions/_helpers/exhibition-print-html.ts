@@ -2,7 +2,7 @@ import type { ExhibitionWithDetails } from '../_actions/get-exhibitions';
 import { parseDateOnly } from '~/lib/parse-date-only';
 import type { PosterText } from './poster-text';
 import { formatPrintPrice } from '~/lib/print-price';
-import { formatDimensions } from '~/lib/dimensions';
+import { formatAllDimensions, formatDimensions } from '~/lib/dimensions';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -321,6 +321,9 @@ export type WallLabelItem = {
   price: string | null;
   credit_line: string | null;
   description: string | null;
+  /** Second set of dimensions (image/sheet/plate/frame). */
+  image_dimensions?: string | null;
+  image_dimensions_label?: string | null;
 };
 
 export function exhibitionLabelItems(artworks: PrintArtwork[]): WallLabelItem[] {
@@ -335,6 +338,8 @@ export function exhibitionLabelItems(artworks: PrintArtwork[]): WallLabelItem[] 
     price: a.listPriceDisplay ?? null,
     credit_line: a.credit_line ?? null,
     description: a.description ?? null,
+    image_dimensions: a.image_dimensions ?? null,
+    image_dimensions_label: a.image_dimensions_label ?? null,
   }));
 }
 
@@ -388,7 +393,9 @@ export function buildWallLabelsHtml(
     const titleLine = year ? `${title}, ${year}` : title;
     const meta: string[] = [];
     if (options.medium && a.medium?.trim()) meta.push(esc(a.medium.trim()));
-    if (options.dimensions && a.dimensions?.trim()) meta.push(esc(formatDimensions(a.dimensions)));
+    if (options.dimensions && (a.dimensions?.trim() || a.image_dimensions?.trim())) {
+      meta.push(esc(formatAllDimensions(a.dimensions, a.image_dimensions, a.image_dimensions_label)));
+    }
     if (options.edition && a.edition?.trim()) meta.push(`Edition ${esc(a.edition.trim())}`);
     if (options.price) {
       const price = formatPrintPrice(a.price, options.priceSymbol);
@@ -646,7 +653,9 @@ export function buildWallGroupLabelHtml(
     const title = esc(a.title || 'Untitled');
     const meta: string[] = [];
     if (options.medium && a.medium?.trim()) meta.push(esc(a.medium.trim()));
-    if (options.dimensions && a.dimensions?.trim()) meta.push(esc(formatDimensions(a.dimensions)));
+    if (options.dimensions && (a.dimensions?.trim() || a.image_dimensions?.trim())) {
+      meta.push(esc(formatAllDimensions(a.dimensions, a.image_dimensions, a.image_dimensions_label)));
+    }
     if (options.price) {
       const price = formatPrintPrice(a.price, options.priceSymbol);
       if (price) meta.push(esc(price));

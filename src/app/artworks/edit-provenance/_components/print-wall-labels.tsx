@@ -2,7 +2,8 @@
 
 import { Button } from '@kit/ui/button';
 import { Tag } from 'lucide-react';
-import { formatDimensions, largestDimensionInches } from '~/lib/dimensions';
+import { formatAllDimensions, largestDimensionInches } from '~/lib/dimensions';
+import { formatCreditLine } from '~/lib/credit-line';
 
 type ArtworkForLabel = {
   id: string;
@@ -13,6 +14,10 @@ type ArtworkForLabel = {
   dimensions: string | null;
   owned_by: string | null;
   edition: string | null;
+  credit_line?: string | null;
+  accession_number?: string | null;
+  image_dimensions?: string | null;
+  image_dimensions_label?: string | null;
 };
 
 type ArtworkFormDataForLabel = {
@@ -115,8 +120,16 @@ export function PrintWallLabels({
         const artist     = escapeHtml(form?.artist_name || artwork.artist_name || '');
         const year       = getYear(form?.creation_date  || artwork.creation_date);
         const medium     = escapeHtml(form?.medium      || artwork.medium      || '');
-        const dims       = escapeHtml(formatDimensions(form?.dimensions  || artwork.dimensions  || ''));
-        const creditLine = escapeHtml(form?.owned_by    || artwork.owned_by    || '');
+        const dims       = escapeHtml(
+          formatAllDimensions(form?.dimensions || artwork.dimensions || '', artwork.image_dimensions, artwork.image_dimensions_label),
+        );
+        const creditLine = escapeHtml(
+          formatCreditLine({
+            creditLine: artwork.credit_line,
+            ownedBy: form?.owned_by || artwork.owned_by,
+            accessionNumber: artwork.accession_number,
+          }) ?? '',
+        );
         const edition    = escapeHtml(form?.edition     || artwork.edition     || '');
 
         // Use the live dimensions from the form (may have been edited this session).

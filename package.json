@@ -100,6 +100,7 @@
     "resend": "^4.0.0",
     "sanitize-html": "^2.17.7",
     "sharp": "^0.35.5",
+    "signature_pad": "5.1.4",
     "sonner": "^2.0.7",
     "stripe": "^17.5.0",
     "tailwind-merge": "^3.6.0",

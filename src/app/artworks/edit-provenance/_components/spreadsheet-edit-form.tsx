@@ -113,6 +113,11 @@ type Artwork = {
   owned_by_is_public: boolean | null;
   sold_by: string | null;
   sold_by_is_public: boolean | null;
+  classification?: string | null;
+  credit_line?: string | null;
+  accession_number?: string | null;
+  image_dimensions?: string | null;
+  image_dimensions_label?: string | null;
   image_url: string | null;
   is_sold: boolean | null;
   display_order: number | null;
@@ -145,6 +150,10 @@ type ArtworkFormData = {
   owned_by_is_public: boolean | null;
   sold_by: string;
   sold_by_is_public: boolean | null;
+  classification: string;
+  credit_line: string;
+  accession_number: string;
+  image_dimensions: string;
   is_sold: boolean;
   display_order: string;
   links: CollectionLink[];
@@ -165,6 +174,10 @@ const OPTIONAL_PRIMARY_FIELDS = [
   'historic_context',
   'celebrity_notes',
   'edition',
+  'classification',
+  'image_dimensions',
+  'credit_line',
+  'accession_number',
   'production_location',
   'owned_by',
   'sold_by',
@@ -186,6 +199,8 @@ const BULK_EDIT_FIELDS: Array<{
   { key: 'artist_name', label: 'Artist', kind: 'text' },
   { key: 'creation_date', label: 'Creation date', kind: 'date' },
   { key: 'edition', label: 'Edition', kind: 'text' },
+  { key: 'classification', label: 'Classification', kind: 'text' },
+  { key: 'credit_line', label: 'Credit line', kind: 'text' },
   { key: 'production_location', label: 'Production location', kind: 'text' },
   { key: 'owned_by', label: 'Owned by', kind: 'text' },
   { key: 'sold_by', label: 'Sold by', kind: 'text' },
@@ -218,6 +233,10 @@ const OPTIONAL_PRIMARY_LABELS: Record<OptionalPrimaryField, string> = {
   historic_context: 'Historic context',
   celebrity_notes: 'Celebrity notes',
   edition: 'Edition',
+  classification: 'Classification',
+  image_dimensions: 'Image / sheet dimensions',
+  credit_line: 'Credit line',
+  accession_number: 'Accession number',
   production_location: 'Production location',
   owned_by: 'Owned by',
   sold_by: 'Sold by',
@@ -760,6 +779,10 @@ export function SpreadsheetEditForm({
         owned_by_is_public: artwork.owned_by_is_public,
         sold_by: artwork.sold_by || '',
         sold_by_is_public: artwork.sold_by_is_public,
+        classification: artwork.classification || '',
+        credit_line: artwork.credit_line || '',
+        accession_number: artwork.accession_number || '',
+        image_dimensions: artwork.image_dimensions || '',
         is_sold: artwork.is_sold ?? false,
         display_order: artwork.display_order != null ? String(artwork.display_order) : '',
         links: readCollectionLinks(artwork.links, MAX_ARTWORK_LINKS),
@@ -1220,6 +1243,18 @@ export function SpreadsheetEditForm({
           }
           if (data.production_location !== (artwork.production_location || '')) {
             update.productionLocation = data.production_location.trim() || null;
+          }
+          if (data.classification !== (artwork.classification || '')) {
+            update.classification = data.classification.trim() || null;
+          }
+          if (data.credit_line !== (artwork.credit_line || '')) {
+            update.creditLine = data.credit_line.trim() || null;
+          }
+          if (data.accession_number !== (artwork.accession_number || '')) {
+            update.accessionNumber = data.accession_number.trim() || null;
+          }
+          if (data.image_dimensions !== (artwork.image_dimensions || '')) {
+            update.imageDimensions = normalizeDimensionsInput(data.image_dimensions) || null;
           }
           if (data.owned_by !== (artwork.owned_by || '')) {
             update.ownedBy = data.owned_by.trim() || null;
@@ -2287,6 +2322,37 @@ export function SpreadsheetEditForm({
                                   className="font-serif text-sm h-9 border-wine/20"
                                   placeholder="e.g., 1/10"
                                 />
+                              </>
+                            ) : null}
+                            {field === 'classification' ||
+                            field === 'credit_line' ||
+                            field === 'accession_number' ||
+                            field === 'image_dimensions' ? (
+                              <>
+                                <Label className="text-xs font-serif text-ink/60">
+                                  {OPTIONAL_PRIMARY_LABELS[field]}
+                                </Label>
+                                {field === 'image_dimensions' ? (
+                                  <DimensionsInput
+                                    value={data.image_dimensions}
+                                    onChange={(v) => updateField(artwork.id, 'image_dimensions', v)}
+                                    inputClassName="font-serif text-sm h-9 border-wine/20"
+                                    compact
+                                  />
+                                ) : (
+                                  <Input
+                                    value={data[field]}
+                                    onChange={(e) => updateField(artwork.id, field, e.target.value)}
+                                    className="font-serif text-sm h-9 border-wine/20"
+                                    placeholder={
+                                      field === 'classification'
+                                        ? 'e.g., work on paper'
+                                        : field === 'credit_line'
+                                          ? 'e.g., Gift of the artist'
+                                          : 'e.g., 2017.01.12'
+                                    }
+                                  />
+                                )}
                               </>
                             ) : null}
                             {field === 'production_location' ? (

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   formatDimensions,
+  formatDisplayNumber,
+  imageDimensionsHeading,
   largestDimensionInches,
   normalizeDimensionsInput,
   parseDimensions,
@@ -43,7 +45,7 @@ describe('formatDimensions', () => {
     expect(formatDimensions('30 x 40 in')).toBe('30 × 40 in (76.2 × 101.6 cm)');
   });
   it('shows centimeters with inches', () => {
-    expect(formatDimensions('120 × 90 cm')).toBe('120 × 90 cm (47.2 × 35.4 in)');
+    expect(formatDimensions('120 × 90 cm')).toBe('120 × 90 cm (47 1/4 × 35 3/8 in)');
   });
   it('can lead with a chosen unit', () => {
     expect(formatDimensions('30 x 40 in', { primary: 'cm' })).toBe('76.2 × 101.6 cm (30 × 40 in)');
@@ -53,7 +55,7 @@ describe('formatDimensions', () => {
     expect(formatDimensions('30 x 40 in / 76 x 101 cm')).toBe('30 × 40 in (76.2 × 101.6 cm)');
   });
   it('keeps notes after both units', () => {
-    expect(formatDimensions('24 x 36 in, framed')).toBe('24 × 36 in (61 × 91.4 cm), framed');
+    expect(formatDimensions('24 x 36 in, framed')).toBe('24 × 36 in (60.96 × 91.44 cm), framed');
   });
   it('returns unreadable text as typed', () => {
     expect(formatDimensions('  Variable  ')).toBe('Variable');
@@ -107,5 +109,21 @@ describe('splitDimensionsForEditing', () => {
   });
   it('passes unreadable text through', () => {
     expect(splitDimensionsForEditing('Variable')).toEqual({ text: 'Variable', unit: null });
+  });
+});
+
+describe('museum display style', () => {
+  it('shows inches as eighths and cm to two decimals', () => {
+    expect(formatDimensions('21 3/4 x 29 5/8 in')).toBe('21 3/4 × 29 5/8 in (55.25 × 75.25 cm)');
+    expect(formatDimensions('19.5 x 27.5 in')).toBe('19 1/2 × 27 1/2 in (49.53 × 69.85 cm)');
+  });
+  it('formats fractions', () => {
+    expect(formatDisplayNumber(0.5, 'in')).toBe('1/2');
+    expect(formatDisplayNumber(10.06, 'in')).toBe('10');
+    expect(formatDisplayNumber(12.125, 'in')).toBe('12 1/8');
+  });
+  it('names the second set of dimensions', () => {
+    expect(imageDimensionsHeading('sheet')).toBe('Sheet Dimensions');
+    expect(imageDimensionsHeading(null)).toBe('Image Dimensions');
   });
 });

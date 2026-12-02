@@ -11,6 +11,7 @@ import { CertificateViralCta } from '~/components/certificate-viral-cta';
 import { VoidedCertificateNotice } from './_components/voided-certificate-notice';
 import { getUserProfileByRole } from '~/app/profiles/_actions/get-user-profiles';
 import { canEditGalleryArtworks, canManageGallery } from '~/app/profiles/_actions/gallery-members';
+import { signaturePublicUrl } from '~/lib/signatures';
 import { CERTIFICATE_TYPES, getCertificateTypeLabel, getUserRole, isTeamProfileRole, USER_ROLES } from '~/lib/user-roles';
 import { collectionOwnerName } from '~/lib/managed-collections';
 
@@ -119,6 +120,15 @@ export default async function CertificatePage({
         creation_date,
         medium,
         dimensions,
+        classification,
+        credit_line,
+        accession_number,
+        image_dimensions,
+        image_dimensions_label,
+        signature_path,
+        signed_by_name,
+        signed_at,
+        certificate_issued_at,
         image_url,
         original_image_url,
         certificate_number,
@@ -171,6 +181,15 @@ export default async function CertificatePage({
         creation_date,
         medium,
         dimensions,
+        classification,
+        credit_line,
+        accession_number,
+        image_dimensions,
+        image_dimensions_label,
+        signature_path,
+        signed_by_name,
+        signed_at,
+        certificate_issued_at,
         image_url,
         original_image_url,
         certificate_number,
@@ -281,7 +300,7 @@ export default async function CertificatePage({
   }
 
   let canRequestProvenanceAsGallery = false;
-  if (user && artwork.certificate_type === CERTIFICATE_TYPES.SHOW && artwork.gallery_profile_id) {
+  if (user && (artwork.certificate_type === CERTIFICATE_TYPES.SHOW || artwork.certificate_type === CERTIFICATE_TYPES.RECORD) && artwork.gallery_profile_id) {
     try {
       canRequestProvenanceAsGallery = await canManageGallery(
         user.id,
@@ -462,6 +481,23 @@ export default async function CertificatePage({
 
   const certificateType = artwork.certificate_type || 'authenticity';
 
+  // A provenance record can be upgraded to the certificate its poster issues:
+  // a Certificate of Show (gallery/institution team) or a Certificate of
+  // Authenticity (the artist themself). An unsigned COA can be signed by its artist.
+  const isArtistOfWork = !!(
+    user &&
+    (artwork.artist_account_id === user.id ||
+      (!artwork.gallery_profile_id && !artwork.artist_account_id && artwork.account_id === user.id))
+  );
+  let issuableCertificate: 'show' | 'authenticity' | null = null;
+  if (user && certificateType === 'record' && artwork.status !== 'voided') {
+    if (artwork.gallery_profile_id && (isOwner || canEditCertificate)) issuableCertificate = 'show';
+    else if (isArtistOfWork) issuableCertificate = 'authenticity';
+  }
+  const canSignCertificate =
+    certificateType === 'authenticity' && isArtistOfWork && !artwork.signature_path;
+  const signatureUrl = signaturePublicUrl(artwork.signature_path);
+
   // Latest provenance valuation (public for non-owners, latest for owners).
   let latestValuation: ProvenanceValuation | null = null;
   try {
@@ -606,6 +642,9 @@ export default async function CertificatePage({
         publications={publications}
         provenanceValue={provenanceValue}
         linkedCertificates={linkedCertificates}
+        issuableCertificate={issuableCertificate}
+        canSignCertificate={canSignCertificate}
+        signatureUrl={signatureUrl}
         voided={
           artwork.status === 'voided'
             ? { at: artwork.voided_at ?? null, reason: artwork.void_reason ?? null }

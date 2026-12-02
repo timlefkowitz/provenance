@@ -2,7 +2,7 @@
 
 import { Button } from '@kit/ui/button';
 import { BookOpen, List } from 'lucide-react';
-import { formatDimensions } from '~/lib/dimensions';
+import { formatDimensions, imageDimensionsHeading } from '~/lib/dimensions';
 
 type ArtworkForCatalog = {
   id: string;
@@ -19,6 +19,11 @@ type ArtworkForCatalog = {
   exhibition_history: string | null;
   historic_context: string | null;
   owned_by: string | null;
+  classification?: string | null;
+  credit_line?: string | null;
+  accession_number?: string | null;
+  image_dimensions?: string | null;
+  image_dimensions_label?: string | null;
   value: string | null;
   value_is_public: boolean | null;
 };
@@ -107,7 +112,10 @@ function buildCatalogHtml(
       const dims = escapeHtml(formatDimensions(merge(form?.dimensions, artwork.dimensions)));
       const edition = escapeHtml(merge(form?.edition, artwork.edition));
       const description = escapeHtml(merge(form?.description, artwork.description));
-      const creditLine = escapeHtml(merge(form?.owned_by, artwork.owned_by));
+      const creditLine = escapeHtml(artwork.credit_line?.trim() || merge(form?.owned_by, artwork.owned_by));
+      const accession = escapeHtml(artwork.accession_number?.trim() || '');
+      const classification = escapeHtml(artwork.classification?.trim() || '');
+      const imageDims = escapeHtml(formatDimensions(artwork.image_dimensions));
 
       const formerOwners = escapeHtml(merge(form?.former_owners, artwork.former_owners));
       const auctionHistory = escapeHtml(merge(form?.auction_history, artwork.auction_history));
@@ -117,9 +125,20 @@ function buildCatalogHtml(
       const titleLine = year ? `${title}, ${year}` : title;
       const metaFields: string[] = [];
       if (medium) metaFields.push(`<span class="plate-field-label">Medium</span>${medium}`);
+      if (classification) metaFields.push(`<span class="plate-field-label">Classification</span>${classification}`);
       if (dims) metaFields.push(`<span class="plate-field-label">Dimensions</span>${dims}`);
+      if (imageDims) {
+        metaFields.push(
+          `<span class="plate-field-label">${escapeHtml(imageDimensionsHeading(artwork.image_dimensions_label))}</span>${imageDims}`,
+        );
+      }
       if (edition) metaFields.push(`<span class="plate-field-label">Edition</span>${edition}`);
-      if (creditLine) metaFields.push(`<span class="plate-field-label">Collection</span>${creditLine}`);
+      if (creditLine) {
+        metaFields.push(
+          `<span class="plate-field-label">${artwork.credit_line?.trim() ? 'Credit Line' : 'Collection'}</span>${creditLine}`,
+        );
+      }
+      if (accession) metaFields.push(`<span class="plate-field-label">Accession Number</span>${accession}`);
 
       const imageHtml = artwork.image_url
         ? `<img src="${escapeHtml(artwork.image_url)}" alt="" onerror="this.parentElement.innerHTML='<div class=\\'plate-image-placeholder\\'>No image</div>'" />`

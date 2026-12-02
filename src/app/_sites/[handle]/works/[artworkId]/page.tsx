@@ -8,7 +8,7 @@ import { resolveAccent } from '../../../_templates/palette';
 import { ArtworkInquireModal } from '../../../_components/artwork-inquire-modal';
 import { ArtworkBuyButton } from '../../../_components/artwork-buy-button';
 import { isSellingEnabled } from '~/lib/stripe-connect';
-import { formatDimensions } from '~/lib/dimensions';
+import { formatDimensions, imageDimensionsHeading } from '~/lib/dimensions';
 
 export const dynamic = 'force-dynamic';
 
@@ -94,14 +94,29 @@ export default async function SiteArtworkPage({
               )}
             </div>
 
-            {artworkData.dimensions && (
-              <div>
-                <p className="text-xs uppercase tracking-widest mb-1" style={{ color: '#aaa' }}>
-                  Dimensions
-                </p>
-                <p className="text-sm" style={{ color: '#444' }}>{formatDimensions(artworkData.dimensions)}</p>
-              </div>
-            )}
+            {(
+              [
+                ['Date', artworkData.creation_date ? String(new Date(artworkData.creation_date).getUTCFullYear()) : null],
+                ['Medium', artworkData.medium],
+                ['Classification', artworkData.classification],
+                ['Dimensions', artworkData.dimensions ? formatDimensions(artworkData.dimensions) : null],
+                [
+                  imageDimensionsHeading(artworkData.image_dimensions_label),
+                  artworkData.image_dimensions ? formatDimensions(artworkData.image_dimensions) : null,
+                ],
+                ['Edition', artworkData.edition],
+                ['Credit Line', artworkData.credit_line],
+              ] as Array<[string, string | null | undefined]>
+            )
+              .filter(([, v]) => typeof v === 'string' && v.trim())
+              .map(([label, v]) => (
+                <div key={label}>
+                  <p className="text-xs uppercase tracking-widest mb-1" style={{ color: '#aaa' }}>
+                    {label}
+                  </p>
+                  <p className="text-sm" style={{ color: '#444' }}>{v}</p>
+                </div>
+              ))}
 
             {artworkData.description && (
               <div>
@@ -197,7 +212,7 @@ async function fetchArtwork(artworkId: string) {
   const admin = getSupabaseServerAdminClient();
   const { data } = await asUntyped(admin)
     .from('artworks')
-    .select('id, account_id, title, artist_name, image_url, description, dimensions, created_at, inquire_enabled, for_sale, sale_price, sale_currency, stripe_price_id, sold_at')
+    .select('id, account_id, title, artist_name, image_url, description, dimensions, medium, creation_date, edition, classification, credit_line, image_dimensions, image_dimensions_label, created_at, inquire_enabled, for_sale, sale_price, sale_currency, stripe_price_id, sold_at')
     .eq('id', artworkId)
     .eq('status', 'verified')
     .eq('is_public', true)
