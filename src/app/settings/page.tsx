@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { getSupabaseServerClient } from '@kit/supabase/server-client';
 import { getUserProfiles } from '~/app/profiles/_actions/get-user-profiles';
 import { getUserGalleryProfiles } from '~/app/artworks/add/_actions/get-user-gallery-profiles';
-import { USER_ROLES } from '~/lib/user-roles';
+import { USER_ROLES, TEAM_PROFILE_ROLES } from '~/lib/user-roles';
 import { SettingsNav } from './_components/settings-nav';
 import { AccountSection } from './_components/account-section';
 import { ProfilesSection } from './_components/profiles-section';
@@ -59,7 +59,7 @@ export default async function SettingsPage({
         .eq('id', user.id)
         .single(),
       getUserProfiles(user.id),
-      getUserGalleryProfiles(user.id),
+      getUserGalleryProfiles(user.id, TEAM_PROFILE_ROLES),
       asUntyped(client)
         .from('subscriptions')
         .select('id, role, status, current_period_end, trial_end, provider')
@@ -157,7 +157,7 @@ export default async function SettingsPage({
           <AppearanceSection />
 
           <TeamsSection
-            galleryProfiles={galleryProfiles}
+            teamProfiles={galleryProfiles}
             userId={user.id}
           />
 
