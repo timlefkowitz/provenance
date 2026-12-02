@@ -22,6 +22,8 @@ export type UserProfile = {
   artworks_private_by_default?: boolean;
   /** When the institution setup step was first saved */
   setup_completed_at?: string | null;
+  /** Institution/gallery accession numbering settings (read with readAccessionSettings) */
+  accession_settings?: unknown;
   bio: string | null;
   medium: string | null;
   location: string | null;

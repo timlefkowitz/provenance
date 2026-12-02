@@ -13,6 +13,7 @@ import {
 import { containsObjectionableText, OBJECTIONABLE_TEXT_MESSAGE } from '~/lib/moderation/text-filter';
 import { asUntyped } from '~/lib/supabase-untyped';
 import { USER_ROLES } from '~/lib/user-roles';
+import { readAccessionSettings, type AccessionSettings } from '~/lib/accession-settings';
 
 export type SaveInstitutionSetupInput = {
   profileId: string;
@@ -21,6 +22,8 @@ export type SaveInstitutionSetupInput = {
   headerImageUrl: string;
   isPrivate: boolean;
   artworksPrivateByDefault: boolean;
+  /** Numbering choices; omitted by callers that don't show the numbering step. */
+  accessionSettings?: AccessionSettings;
 };
 
 export type SaveInstitutionSetupResult =
@@ -72,6 +75,9 @@ export async function saveInstitutionSetup(
     header_image_url: input.headerImageUrl.trim() || null,
     is_private: input.isPrivate,
     artworks_private_by_default: input.artworksPrivateByDefault,
+    ...(input.accessionSettings
+      ? { accession_settings: readAccessionSettings(input.accessionSettings) }
+      : {}),
     updated_at: nowIso,
   };
   if (!profile.setup_completed_at) {

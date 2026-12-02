@@ -5,6 +5,13 @@ import { getSupabaseServerAdminClient } from '@kit/supabase/server-admin-client'
 import { asUntyped } from '~/lib/supabase-untyped';
 import { canAttachGalleryProfile } from '~/app/exhibitions/_actions/gallery-posting-context';
 import {
+  accessionFormatOf,
+  accessionYear,
+  DEFAULT_ACCESSION_SETTINGS,
+  readAccessionSettings,
+  type AccessionSettings,
+} from '~/lib/accession-settings';
+import {
   accessionArtistKey,
   normalizeAccessionNumber,
   suggestAccessionNumber,
@@ -21,12 +28,13 @@ import {
 async function loadAccessionHistory(
   galleryProfileId: string | null,
   excludeArtworkId?: string | null,
-): Promise<{ rows: AccessionHistoryRow[]; error: string | null }> {
+): Promise<{ rows: AccessionHistoryRow[]; settings: AccessionSettings; error: string | null }> {
+  const settings = DEFAULT_ACCESSION_SETTINGS;
   const { data: auth } = await getSupabaseServerClient().auth.getUser();
   const userId = auth.user?.id;
-  if (!userId) return { rows: [], error: 'You must be signed in.' };
+  if (!userId) return { rows: [], settings, error: 'You must be signed in.' };
   if (galleryProfileId && !(await canAttachGalleryProfile(userId, galleryProfileId))) {
-    return { rows: [], error: 'You are not a member of that profile.' };
+    return { rows: [], settings, error: 'You are not a member of that profile.' };
   }
 
   let q = asUntyped(getSupabaseServerAdminClient())
@@ -37,8 +45,11 @@ async function loadAccessionHistory(
   q = galleryProfileId
     ? q.eq('gallery_profile_id', galleryProfileId)
     : q.eq('account_id', userId).is('gallery_profile_id', null);
-  const { data, error } = await q.limit(5000);
-  if (error) return { rows: [], error: 'Could not load accession numbers.' };
+  const [{ data, error }, profileSettings] = await Promise.all([
+    q.limit(5000),
+    loadSettings(galleryProfileId),
+  ]);
+  if (error) return { rows: [], settings: profileSettings, error: 'Could not load accession numbers.' };
 
   const rows = ((data ?? []) as Array<Record<string, string | null>>)
     .filter((r) => r.id !== excludeArtworkId)
@@ -46,27 +57,57 @@ async function loadAccessionHistory(
       accessionNumber: r.accession_number ?? null,
       artistKey: accessionArtistKey(r.artist_profile_id, r.artist_name),
     }));
-  return { rows, error: null };
+  return { rows, settings: profileSettings, error: null };
+}
+
+async function loadSettings(galleryProfileId: string | null): Promise<AccessionSettings> {
+  if (!galleryProfileId) return DEFAULT_ACCESSION_SETTINGS;
+  const { data } = await asUntyped(getSupabaseServerAdminClient())
+    .from('user_profiles')
+    .select('*')
+    .eq('id', galleryProfileId)
+    .maybeSingle();
+  return readAccessionSettings((data as { accession_settings?: unknown } | null)?.accession_settings);
+}
+
+/**
+ * The numbering settings for the profile a work is filed under, for forms that
+ * pre-fill defaults and check the format as people type.
+ */
+export async function getAccessionSettingsAction(
+  galleryProfileId: string | null,
+): Promise<AccessionSettings> {
+  const { data: auth } = await getSupabaseServerClient().auth.getUser();
+  const userId = auth.user?.id;
+  if (!userId || !galleryProfileId) return DEFAULT_ACCESSION_SETTINGS;
+  if (!(await canAttachGalleryProfile(userId, galleryProfileId))) return DEFAULT_ACCESSION_SETTINGS;
+  return loadSettings(galleryProfileId);
 }
 
 export async function suggestAccessionNumberAction(input: {
   galleryProfileId: string | null;
   artistProfileId?: string | null;
   artistName?: string | null;
+  /** Year the work was made; leads the number when the institution numbers by year made. */
   year?: number | null;
   series?: number | null;
   /** Numbers already filled in elsewhere in the same form. */
   reserved?: string[];
 }): Promise<{ suggestion: string | null; error: string | null }> {
-  const { rows, error } = await loadAccessionHistory(input.galleryProfileId);
+  const { rows, settings, error } = await loadAccessionHistory(input.galleryProfileId);
   if (error) return { suggestion: null, error };
-  const year = input.year && input.year > 999 ? input.year : new Date().getFullYear();
+  if (settings.scheme === 'none') {
+    return { suggestion: null, error: 'Your institution uses its own numbers, so there is nothing to suggest.' };
+  }
+  const year = accessionYear(settings, input.year);
   const suggestion = suggestAccessionNumber({
     year,
     artistKey: accessionArtistKey(input.artistProfileId, input.artistName),
     history: rows,
     series: input.series ?? null,
     reserved: input.reserved,
+    continueAfter: settings.continueAfter || null,
+    format: accessionFormatOf(settings),
   });
   console.log('[Accession] suggested', { galleryProfileId: input.galleryProfileId, year, suggestion });
   return { suggestion, error: null };
@@ -79,8 +120,11 @@ export async function checkAccessionNumberAction(input: {
 }): Promise<{ status: AccessionValidation; error: string | null }> {
   const value = normalizeAccessionNumber(input.accessionNumber);
   if (!value) return { status: 'empty', error: null };
-  const { rows, error } = await loadAccessionHistory(input.galleryProfileId, input.excludeArtworkId);
-  if (error) return { status: validateAccessionNumber(value), error };
+  const { rows, settings, error } = await loadAccessionHistory(input.galleryProfileId, input.excludeArtworkId);
+  const format = accessionFormatOf(settings);
+  if (error) return { status: validateAccessionNumber(value, [], format), error };
   const existing = rows.map((r) => r.accessionNumber).filter((n): n is string => !!n);
-  return { status: validateAccessionNumber(value, existing), error: null };
+  const status = validateAccessionNumber(value, existing, format);
+  // An institution that uses its own numbers is never warned about the format.
+  return { status: settings.scheme === 'none' && status === 'nonstandard' ? 'ok' : status, error: null };
 }

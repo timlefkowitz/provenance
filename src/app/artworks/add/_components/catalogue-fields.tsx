@@ -13,7 +13,8 @@ import {
   suggestAccessionNumberAction,
 } from '~/app/artworks/_actions/accession-number';
 import { IMAGE_DIMENSION_LABELS } from '~/lib/dimensions';
-import { validateAccessionNumber } from '~/lib/accession-number';
+import { accessionExample, validateAccessionNumber } from '~/lib/accession-number';
+import { accessionFormatOf, accessionYear, type AccessionSettings } from '~/lib/accession-settings';
 
 export const CLASSIFICATION_SUGGESTIONS = [
   'painting',
@@ -110,8 +111,9 @@ type AccessionItem = { title: string; accessionNumber: string };
 
 /**
  * One accession number per work, with a "Suggest" button that follows the
- * YEAR.ARTIST.PIECE[.SERIES] scheme. Other formats are allowed with a warning;
- * numbers already used by this institution are flagged.
+ * institution's numbering settings (YEAR.ARTIST.PIECE[.SERIES] by default).
+ * Other formats are allowed with a warning; numbers already used by this
+ * institution are flagged.
  */
 export function AccessionNumbersField(props: {
   items: AccessionItem[];
@@ -119,8 +121,11 @@ export function AccessionNumbersField(props: {
   artistName: string;
   artistProfileId?: string | null;
   creationYear: number | null;
+  settings: AccessionSettings;
   onChange: (index: number, value: string) => void;
 }) {
+  const format = accessionFormatOf(props.settings);
+  const suggests = props.settings.scheme === 'year_artist_piece';
   const [pending, startTransition] = useTransition();
   const [inSeries, setInSeries] = useState(false);
   const [duplicates, setDuplicates] = useState<Record<number, boolean>>({});
@@ -136,7 +141,7 @@ export function AccessionNumbersField(props: {
           galleryProfileId: props.galleryProfileId,
           artistName: props.artistName,
           artistProfileId: props.artistProfileId ?? null,
-          year: new Date().getFullYear(),
+          year: props.creationYear,
           series: inSeries ? i + 1 : null,
           reserved,
         });
@@ -172,25 +177,29 @@ export function AccessionNumbersField(props: {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <Label>Accession number{props.items.length > 1 ? 's' : ''}</Label>
-          <p className="text-ink/60 font-serif text-xs">
-            Format: year . artist # . piece, with . number for a work in a series (e.g. 2017.01.12 or
-            2017.01.12.3).
-          </p>
+          {suggests ? (
+            <p className="text-ink/60 font-serif text-xs">
+              Format: year, artist number, piece, e.g. {accessionExample(format)}. Add{' '}
+              {props.settings.separator}3 for a work in a series, or a-c for an object in parts.
+            </p>
+          ) : null}
         </div>
         <div className="flex items-center gap-3">
-          {props.items.length > 1 ? (
+          {suggests && props.items.length > 1 ? (
             <label className="flex items-center gap-2 font-serif text-xs">
               <Switch checked={inSeries} onCheckedChange={setInSeries} />
               Works are a series
             </label>
           ) : null}
-          <Button type="button" variant="outline" size="sm" onClick={suggestAll} disabled={pending}>
-            {pending ? 'Suggesting…' : 'Suggest'}
-          </Button>
+          {suggests ? (
+            <Button type="button" variant="outline" size="sm" onClick={suggestAll} disabled={pending}>
+              {pending ? 'Suggesting…' : 'Suggest'}
+            </Button>
+          ) : null}
         </div>
       </div>
       {props.items.map((item, i) => {
-        const status = validateAccessionNumber(item.accessionNumber);
+        const status = suggests ? validateAccessionNumber(item.accessionNumber, [], format) : 'ok';
         return (
           <div key={i} className="space-y-1">
             {props.items.length > 1 ? (
@@ -200,7 +209,7 @@ export function AccessionNumbersField(props: {
               value={item.accessionNumber}
               onChange={(e) => props.onChange(i, e.target.value)}
               onBlur={(e) => void checkDuplicate(i, e.target.value)}
-              placeholder={`${props.creationYear ?? new Date().getFullYear()}.01.01`}
+              placeholder={suggests ? accessionExample(format, accessionYear(props.settings, props.creationYear)) : ''}
               className="font-serif tabular-nums"
               aria-invalid={duplicates[i] || undefined}
             />
@@ -208,7 +217,7 @@ export function AccessionNumbersField(props: {
               <p className="text-destructive font-serif text-xs">This accession number is already used.</p>
             ) : status === 'nonstandard' ? (
               <p className="font-serif text-xs text-amber-700">
-                Doesn&apos;t follow the year.artist.piece format. That&apos;s fine for older numbers.
+                Doesn&apos;t follow your numbering format. That&apos;s fine for older numbers.
               </p>
             ) : null}
           </div>

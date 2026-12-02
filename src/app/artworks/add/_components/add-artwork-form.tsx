@@ -47,6 +47,8 @@ import {
   isTeamProfileRole,
 } from '~/lib/user-roles';
 import { AccessionNumbersField, CatalogueFields, CertificateOptionField } from './catalogue-fields';
+import { getAccessionSettingsAction } from '~/app/artworks/_actions/accession-number';
+import { DEFAULT_ACCESSION_SETTINGS, type AccessionSettings } from '~/lib/accession-settings';
 
 import { GallerySelector } from '../../[id]/edit/_components/gallery-selector';
 import { createArtworksBatch } from '../_actions/create-artworks-batch';
@@ -529,6 +531,28 @@ export function AddArtworkForm({
 
   // Galleries, institutions and collectors name someone else as the artist: pick them
   // from Provenance (or add them) so the work is linked to the right account.
+  // Numbering settings and defaults of the gallery/institution profile the works are filed under.
+  const [accessionSettings, setAccessionSettings] = useState<AccessionSettings>(DEFAULT_ACCESSION_SETTINGS);
+  const accessionProfileId =
+    !selectedManagedArtist && isTeamProfileRole(userRole) ? formData.galleryProfileId || null : null;
+  useEffect(() => {
+    if (!accessionProfileId) return;
+    let cancelled = false;
+    void getAccessionSettingsAction(accessionProfileId).then((settings) => {
+      if (cancelled) return;
+      setAccessionSettings(settings);
+      // Pre-fill the profile's defaults without overwriting anything typed.
+      setFormData((prev) => ({
+        ...prev,
+        creditLine: prev.creditLine || settings.defaultCreditLine,
+        classification: prev.classification || settings.defaultClassification,
+      }));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [accessionProfileId]);
+
   // Certificate the poster may add to the provenance record (null: collectors always issue a COO).
   const optionalCertificate = selectedManagedArtist
     ? CERTIFICATE_TYPES.AUTHENTICITY
@@ -1672,6 +1696,7 @@ export function AddArtworkForm({
           galleryProfileId={formData.galleryProfileId || null}
           artistName={formData.artistPerson?.name ?? formData.artistName}
           creationYear={formData.creationDate ? new Date(formData.creationDate).getFullYear() : null}
+          settings={accessionProfileId ? accessionSettings : DEFAULT_ACCESSION_SETTINGS}
           onChange={(index, value) =>
             setImagePreviews((prev) =>
               prev.map((img, i) => (i === index ? { ...img, accessionNumber: value } : img)),

@@ -9,10 +9,10 @@ import {
 
 describe('parseAccessionNumber', () => {
   it('parses YEAR.ARTIST.PIECE', () => {
-    expect(parseAccessionNumber('2017.01.12')).toEqual({ year: 2017, artist: 1, piece: 12, series: null });
+    expect(parseAccessionNumber('2017.01.12')).toEqual({ year: 2017, artist: 1, piece: 12, series: null, parts: null });
   });
   it('parses a series suffix', () => {
-    expect(parseAccessionNumber(' 2017.01.12.3 ')).toEqual({ year: 2017, artist: 1, piece: 12, series: 3 });
+    expect(parseAccessionNumber(' 2017.01.12.3 ')).toEqual({ year: 2017, artist: 1, piece: 12, series: 3, parts: null });
   });
   it('allows three-digit artist numbers', () => {
     expect(parseAccessionNumber('2020.104.2')?.artist).toBe(104);
@@ -72,5 +72,39 @@ describe('suggestAccessionNumber', () => {
     expect(
       suggestAccessionNumber({ year: 2026, artistKey: a, history: [], reserved: ['2026.01.01'], series: 4 }),
     ).toBe('2026.01.02.4');
+  });
+});
+
+describe('multi-part objects', () => {
+  it('accepts part letters', () => {
+    expect(parseAccessionNumber('2017.01.12a')?.parts).toBe('a');
+    expect(parseAccessionNumber('2017.01.12a-c')?.parts).toBe('a-c');
+    expect(parseAccessionNumber('2017.01.12 a–c')).toBeNull();
+    expect(parseAccessionNumber('2017.01.12a–c')?.parts).toBe('a-c');
+    expect(parseAccessionNumber('2017.01.12.3a,b,d')).toMatchObject({ series: 3, parts: 'a,b,d' });
+    expect(validateAccessionNumber('2017.01.12a-c')).toBe('ok');
+  });
+});
+
+describe('institution formats', () => {
+  const dash3 = { separator: '-' as const, artistDigits: 3, pieceDigits: 3 };
+
+  it('formats and parses with the institution separator and padding', () => {
+    expect(formatAccessionNumber({ year: 2026, artist: 4, piece: 7, series: null }, dash3)).toBe('2026-004-007');
+    expect(parseAccessionNumber('2026-004-007', dash3)).toMatchObject({ artist: 4, piece: 7 });
+    expect(validateAccessionNumber('2026.04.07', [], dash3)).toBe('nonstandard');
+    expect(validateAccessionNumber('2026-04-007', [], dash3)).toBe('nonstandard');
+  });
+
+  it('suggests in the institution format', () => {
+    expect(suggestAccessionNumber({ year: 2026, artistKey: 'name:x', history: [], format: dash3 })).toBe(
+      '2026-001-001',
+    );
+  });
+
+  it('continues after a number from before Provenance', () => {
+    expect(
+      suggestAccessionNumber({ year: 2026, artistKey: 'name:new', history: [], continueAfter: '2025.41.03' }),
+    ).toBe('2026.42.01');
   });
 });

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
 import { Button } from '@kit/ui/button';
@@ -22,7 +22,9 @@ import { PersonPicker, personValueFromColumns, type PersonValue } from '~/compon
 import { invitePeopleForArtworks } from '~/app/artworks/_actions/invite-people-for-artworks';
 import { DimensionsInput } from '~/components/dimensions-input';
 import { CatalogueFields } from '~/app/artworks/add/_components/catalogue-fields';
-import { validateAccessionNumber } from '~/lib/accession-number';
+import { accessionExample, validateAccessionNumber } from '~/lib/accession-number';
+import { accessionFormatOf, DEFAULT_ACCESSION_SETTINGS, type AccessionSettings } from '~/lib/accession-settings';
+import { getAccessionSettingsAction } from '~/app/artworks/_actions/accession-number';
 import {
   FIELD_LABEL,
   FIELD_INPUT,
@@ -209,6 +211,23 @@ export function EditProvenanceForm({
     (artwork.certificate_type === CERTIFICATE_TYPES.RECORD && !!artwork.gallery_profile_id);
   const canSendArtistInvite =
     isTeamRecord || artwork.certificate_type === CERTIFICATE_TYPES.OWNERSHIP;
+
+  // The institution's numbering format, for the accession number warning.
+  const [accessionSettings, setAccessionSettings] = useState<AccessionSettings>(DEFAULT_ACCESSION_SETTINGS);
+  const accessionProfileId = isTeamRecord ? (artwork.gallery_profile_id ?? null) : null;
+  useEffect(() => {
+    if (!accessionProfileId) return;
+    let cancelled = false;
+    void getAccessionSettingsAction(accessionProfileId).then((settings) => {
+      if (!cancelled) setAccessionSettings(settings);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [accessionProfileId]);
+  const accessionNonstandard =
+    accessionSettings.scheme === 'year_artist_piece' &&
+    validateAccessionNumber(formData.accessionNumber, [], accessionFormatOf(accessionSettings)) === 'nonstandard';
   // Someone else's work whose artist isn't locked to an approving artist.
   const canPickArtist = canSendArtistInvite && !approverName;
 
@@ -421,12 +440,12 @@ export function EditProvenanceForm({
                 id="accessionNumber"
                 value={formData.accessionNumber}
                 onChange={(e) => setFormData({ ...formData, accessionNumber: e.target.value })}
-                placeholder="e.g., 2017.01.12"
+                placeholder={`e.g., ${accessionExample(accessionFormatOf(accessionSettings))}`}
                 className={FIELD_INPUT}
               />
-              {validateAccessionNumber(formData.accessionNumber) === 'nonstandard' && (
+              {accessionNonstandard && (
                 <p className="text-xs text-amber-700">
-                  Doesn&apos;t follow the year.artist.piece format. That&apos;s fine for older numbers.
+                  Doesn&apos;t follow your numbering format. That&apos;s fine for older numbers.
                 </p>
               )}
             </div>

@@ -1,64 +1,123 @@
 /**
- * Institutional accession numbers, following the syntax Ruby City suggested:
+ * Institutional accession numbers. The default follows the syntax Ruby City
+ * suggested:
  *
- *   YEAR . ARTIST . PIECE [ . SERIES ]      e.g. 2017.01.12  or  2017.01.12.3
+ *   YEAR . ARTIST . PIECE [ . SERIES ] [ PARTS ]
+ *   2017.01.12      2017.01.12.3      2017.01.12a-c
  *
- * - YEAR:   four-digit accession year
- * - ARTIST: the institution's number for the artist, zero-padded to two digits
- * - PIECE:  the piece number for that artist in that year
+ * - YEAR:   four-digit year (accession year, or the year the work was made)
+ * - ARTIST: the institution's number for the artist, zero-padded
+ * - PIECE:  the piece number for that artist in that year, zero-padded
  * - SERIES: optional number within a series
+ * - PARTS:  optional letters for a multi-part object: a, a-c, a–c or a,b,d
  *
- * Other formats are allowed (older accession numbers predate this scheme); they
- * are flagged as nonstandard rather than rejected.
+ * Each institution can change the separator and padding (AccessionFormat).
+ * Other formats are allowed (older accession numbers predate this scheme);
+ * they are flagged as nonstandard rather than rejected.
  */
+
+export type AccessionSeparator = '.' | '-';
+
+export type AccessionFormat = {
+  separator: AccessionSeparator;
+  /** Zero-pad the artist number to this many digits (1–4). */
+  artistDigits: number;
+  /** Zero-pad the piece number to this many digits (1–4). */
+  pieceDigits: number;
+};
+
+export const DEFAULT_ACCESSION_FORMAT: AccessionFormat = {
+  separator: '.',
+  artistDigits: 2,
+  pieceDigits: 2,
+};
 
 export type AccessionParts = {
   year: number;
   artist: number;
   piece: number;
   series: number | null;
+  /** Part letters of a multi-part object, normalized: "a", "a-c", "a,b,d". */
+  parts?: string | null;
 };
 
-const ACCESSION_RE = /^(\d{4})\.(\d{2,})\.(\d+)(?:\.(\d+))?$/;
+const PARTS_RE = '([a-z](?:\\s*[-–]\\s*[a-z]|(?:\\s*,\\s*[a-z])+)?)';
+
+function formatRegex(format: AccessionFormat): RegExp {
+  const sep = format.separator === '-' ? '-' : '\\.';
+  return new RegExp(
+    `^(\\d{4})${sep}(\\d{1,})${sep}(\\d+)(?:${sep}(\\d+))?${PARTS_RE}?$`,
+    'i',
+  );
+}
+
+function normalizeParts(raw: string | undefined): string | null {
+  if (!raw) return null;
+  return raw.toLowerCase().replace(/\s+/g, '').replace(/–/g, '-');
+}
 
 export function normalizeAccessionNumber(input: string | null | undefined): string | null {
   const s = (input ?? '').trim().replace(/\s+/g, ' ');
   return s.length > 0 ? s : null;
 }
 
-export function parseAccessionNumber(input: string | null | undefined): AccessionParts | null {
+export function parseAccessionNumber(
+  input: string | null | undefined,
+  format: AccessionFormat = DEFAULT_ACCESSION_FORMAT,
+): AccessionParts | null {
   const s = normalizeAccessionNumber(input);
   if (!s) return null;
-  const m = ACCESSION_RE.exec(s);
+  const m = formatRegex(format).exec(s);
   if (!m) return null;
+  // The artist number must be at least as wide as the institution pads it.
+  if (m[2]!.length < format.artistDigits) return null;
   return {
     year: Number(m[1]),
     artist: Number(m[2]),
     piece: Number(m[3]),
     series: m[4] != null ? Number(m[4]) : null,
+    parts: normalizeParts(m[5]),
   };
 }
 
-export function formatAccessionNumber(parts: AccessionParts): string {
-  const base = `${parts.year}.${String(parts.artist).padStart(2, '0')}.${String(parts.piece).padStart(2, '0')}`;
-  return parts.series != null ? `${base}.${parts.series}` : base;
+export function formatAccessionNumber(
+  parts: AccessionParts,
+  format: AccessionFormat = DEFAULT_ACCESSION_FORMAT,
+): string {
+  const sep = format.separator;
+  const base = [
+    String(parts.year),
+    String(parts.artist).padStart(format.artistDigits, '0'),
+    String(parts.piece).padStart(format.pieceDigits, '0'),
+  ].join(sep);
+  const withSeries = parts.series != null ? `${base}${sep}${parts.series}` : base;
+  return parts.parts ? `${withSeries}${parts.parts}` : withSeries;
+}
+
+/** A short example of the format, for hints and placeholders. */
+export function accessionExample(
+  format: AccessionFormat = DEFAULT_ACCESSION_FORMAT,
+  year = new Date().getFullYear(),
+): string {
+  return formatAccessionNumber({ year, artist: 1, piece: 12, series: null }, format);
 }
 
 export type AccessionValidation = 'empty' | 'ok' | 'nonstandard' | 'duplicate';
 
 /**
- * Checks a number against the standard syntax and the institution's existing
- * numbers (case-insensitive). Nonstandard is a warning, duplicate is an error.
+ * Checks a number against the institution's format and its existing numbers
+ * (case-insensitive). Nonstandard is a warning, duplicate is an error.
  */
 export function validateAccessionNumber(
   input: string | null | undefined,
   existing: readonly string[] = [],
+  format: AccessionFormat = DEFAULT_ACCESSION_FORMAT,
 ): AccessionValidation {
   const s = normalizeAccessionNumber(input);
   if (!s) return 'empty';
   const lower = s.toLowerCase();
   if (existing.some((e) => e.trim().toLowerCase() === lower)) return 'duplicate';
-  return parseAccessionNumber(s) ? 'ok' : 'nonstandard';
+  return parseAccessionNumber(s, format) ? 'ok' : 'nonstandard';
 }
 
 /** An existing accession number plus the artist it belongs to, for suggestions. */
@@ -82,6 +141,8 @@ export function accessionArtistKey(
  * Reuses the artist number already used for this artist; otherwise takes the
  * next unused one. The piece number follows the highest for that year+artist.
  * With `series`, appends that series number to the new piece.
+ * `continueAfter` (an institution's last number from before Provenance) counts
+ * as already used, so new artists and pieces start after it.
  */
 export function suggestAccessionNumber(opts: {
   year: number;
@@ -90,12 +151,18 @@ export function suggestAccessionNumber(opts: {
   series?: number | null;
   /** Numbers already taken in this batch but not yet saved. */
   reserved?: readonly string[];
+  continueAfter?: string | null;
+  format?: AccessionFormat;
 }): string {
-  const parsed = opts.history
-    .map((r) => ({ key: r.artistKey, parts: parseAccessionNumber(r.accessionNumber) }))
+  const format = opts.format ?? DEFAULT_ACCESSION_FORMAT;
+  const rows: AccessionHistoryRow[] = [...opts.history];
+  if (opts.continueAfter) rows.push({ accessionNumber: opts.continueAfter, artistKey: null });
+
+  const parsed = rows
+    .map((r) => ({ key: r.artistKey, parts: parseAccessionNumber(r.accessionNumber, format) }))
     .filter((r): r is { key: string | null; parts: AccessionParts } => r.parts !== null);
   const reservedParts = (opts.reserved ?? [])
-    .map((n) => parseAccessionNumber(n))
+    .map((n) => parseAccessionNumber(n, format))
     .filter((p): p is AccessionParts => p !== null);
 
   const forArtist = opts.artistKey ? parsed.filter((r) => r.key === opts.artistKey) : [];
@@ -115,5 +182,5 @@ export function suggestAccessionNumber(opts: {
     .map((p) => p.piece);
   const piece = Math.max(0, ...samePieces) + 1;
 
-  return formatAccessionNumber({ year: opts.year, artist, piece, series: opts.series ?? null });
+  return formatAccessionNumber({ year: opts.year, artist, piece, series: opts.series ?? null }, format);
 }

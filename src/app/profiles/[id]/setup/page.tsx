@@ -9,6 +9,7 @@ import {
 } from '~/lib/institutions/institution-setup';
 import { asUntyped } from '~/lib/supabase-untyped';
 import { USER_ROLES } from '~/lib/user-roles';
+import { readAccessionSettings } from '~/lib/accession-settings';
 
 import { getUserProfileById } from '../../_actions/get-user-profiles';
 import { InstitutionSetupForm } from './_components/institution-setup-form';
@@ -72,6 +73,7 @@ export default async function InstitutionSetupPage({
           headerImageUrl: profile.header_image_url ?? '',
           isPrivate: profile.is_private === true,
           artworksPrivateByDefault: profile.artworks_private_by_default === true,
+          accessionSettings: readAccessionSettings(profile.accession_settings),
         }}
       />
     </div>

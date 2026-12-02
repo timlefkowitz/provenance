@@ -13,6 +13,8 @@ import { MAX_INSTITUTION_STATEMENT_LENGTH } from '~/lib/institutions/institution
 
 import { uploadProfilePicture } from '~/app/profiles/_actions/upload-profile-picture';
 import { saveInstitutionSetup } from '../_actions/save-institution-setup';
+import type { AccessionSettings } from '~/lib/accession-settings';
+import { AccessionSettingsFields } from './accession-settings-fields';
 
 type SetupValues = {
   statement: string;
@@ -20,6 +22,7 @@ type SetupValues = {
   headerImageUrl: string;
   isPrivate: boolean;
   artworksPrivateByDefault: boolean;
+  accessionSettings: AccessionSettings;
 };
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -208,6 +211,13 @@ export function InstitutionSetupForm({
             </div>
           )}
         </section>
+
+        {canEdit && (
+          <AccessionSettingsFields
+            value={values.accessionSettings}
+            onChange={(accessionSettings) => setValues({ ...values, accessionSettings })}
+          />
+        )}
 
         {/* Privacy */}
         <section className="space-y-4 border-t border-wine/15 pt-6">
