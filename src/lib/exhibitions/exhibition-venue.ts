@@ -3,7 +3,7 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { asUntyped } from '~/lib/supabase-untyped';
-import { TEAM_PROFILE_ROLES, USER_ROLES } from '~/lib/user-roles';
+import { isTeamProfileRole, TEAM_PROFILE_ROLES, USER_ROLES } from '~/lib/user-roles';
 
 /** A gallery or institution a show can be held at. */
 export type VenueGallery = {
@@ -65,14 +65,40 @@ export async function listVenueGalleriesForUser(
   return out;
 }
 
+/** The venue, when this user may put a show at the given gallery profile. */
+export async function findVenueGalleryForUser(
+  client: SupabaseClient,
+  userId: string,
+  galleryProfileId: string,
+): Promise<VenueGallery | null> {
+  const venues = await listVenueGalleriesForUser(client, userId);
+  return venues.find((v) => v.id === galleryProfileId) ?? null;
+}
+
 /** Whether this user may put a show at the given gallery profile. */
 export async function canUseVenueGallery(
   client: SupabaseClient,
   userId: string,
   galleryProfileId: string,
 ): Promise<boolean> {
-  const venues = await listVenueGalleriesForUser(client, userId);
-  return venues.some((v) => v.id === galleryProfileId);
+  return !!(await findVenueGalleryForUser(client, userId, galleryProfileId));
+}
+
+/**
+ * The account a gallery / institution show belongs to (exhibitions.gallery_id).
+ * A show held at a team's gallery belongs to the account that owns that
+ * gallery, even when a team member created it, so the whole team lists,
+ * edits and sells it. Shows without a venue, and artist / collector shows,
+ * stay with the person who made them.
+ */
+export function exhibitionOwnerAccountId(
+  posterUserId: string,
+  ownerRole: string,
+  venue: VenueGallery | null,
+): string {
+  if (!venue) return posterUserId;
+  if (!isTeamProfileRole(ownerRole)) return posterUserId;
+  return venue.userId || posterUserId;
 }
 
 /**

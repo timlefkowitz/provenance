@@ -13,7 +13,10 @@ import {
 } from './manage-exhibition-invites';
 import { exhibitionHasEnded, parseMaxArtworksPerArtist } from '../_helpers/exhibition-invite-limits';
 import { normalizePhoneInput } from '~/lib/phone';
-import { canUseVenueGallery } from '~/lib/exhibitions/exhibition-venue';
+import {
+  exhibitionOwnerAccountId,
+  findVenueGalleryForUser,
+} from '~/lib/exhibitions/exhibition-venue';
 import {
   parseFieldSources,
   parseShowType,
@@ -31,7 +34,7 @@ export async function updateExhibition(exhibitionId: string, formData: FormData)
   // Verify user is a gallery and owns this exhibition or is a gallery member
   const { data: exhibition } = await asUntyped(client)
     .from('exhibitions')
-    .select('gallery_id')
+    .select('gallery_id, owner_role')
     .eq('id', exhibitionId)
     .single();
 
@@ -86,9 +89,16 @@ export async function updateExhibition(exhibitionId: string, formData: FormData)
   const showTypeField = formData.get('showType') as string | null;
   const showType = showTypeField === null ? undefined : parseShowType(showTypeField);
 
-  if (galleryProfileId && !(await canUseVenueGallery(client, user.id, galleryProfileId))) {
+  const venue = galleryProfileId
+    ? await findVenueGalleryForUser(client, user.id, galleryProfileId)
+    : null;
+  if (galleryProfileId && !venue) {
     throw new Error('You can only hold a show at a gallery you run or are on the team of');
   }
+  // Moving a gallery show to another venue moves it to that gallery's team.
+  const newGalleryId = venue
+    ? exhibitionOwnerAccountId(exhibition.gallery_id as string, exhibition.owner_role as string, venue)
+    : null;
 
   if (!title || !startDate) {
     throw new Error('Title and start date are required');
@@ -140,6 +150,7 @@ export async function updateExhibition(exhibitionId: string, formData: FormData)
       location: location?.trim() || null,
       metadata: Object.keys(metadata).length > 0 ? metadata : null,
       ...(galleryProfileId !== undefined ? { gallery_profile_id: galleryProfileId } : {}),
+      ...(newGalleryId && newGalleryId !== exhibition.gallery_id ? { gallery_id: newGalleryId } : {}),
       ...(showType !== undefined ? { show_type: showType } : {}),
       // Fields the organiser changes become theirs (locked for invited artists).
       field_sources: sourcesAfterOrganiserEdit(

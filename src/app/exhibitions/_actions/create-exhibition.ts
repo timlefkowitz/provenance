@@ -18,7 +18,10 @@ import {
 } from './manage-exhibition-invites';
 import { exhibitionHasEnded, parseMaxArtworksPerArtist } from '../_helpers/exhibition-invite-limits';
 import { normalizePhoneInput } from '~/lib/phone';
-import { canUseVenueGallery } from '~/lib/exhibitions/exhibition-venue';
+import {
+  exhibitionOwnerAccountId,
+  findVenueGalleryForUser,
+} from '~/lib/exhibitions/exhibition-venue';
 import { parseShowType, sourcesForOrganiserValues } from '../_helpers/show-collaboration';
 
 export async function createExhibition(formData: FormData) {
@@ -96,10 +99,16 @@ export async function createExhibition(formData: FormData) {
     throw new Error(OBJECTIONABLE_TEXT_MESSAGE);
   }
 
-  if (galleryProfileId && !(await canUseVenueGallery(client, user.id, galleryProfileId))) {
+  const venue = galleryProfileId
+    ? await findVenueGalleryForUser(client, user.id, galleryProfileId)
+    : null;
+  if (galleryProfileId && !venue) {
     console.error('[Exhibitions] createExhibition venue gallery rejected', { galleryProfileId });
     throw new Error('You can only hold a show at a gallery you run or are on the team of');
   }
+  // A team member's show at the gallery belongs to the gallery's account, so
+  // the owner and every other team member see and run it too.
+  const galleryId = exhibitionOwnerAccountId(user.id, ownerRole, venue);
 
   // Parse artist IDs
   let artistIds: string[] = [];
@@ -145,7 +154,7 @@ export async function createExhibition(formData: FormData) {
   const { data: exhibition, error } = await asUntyped(client)
     .from('exhibitions')
     .insert({
-      gallery_id: user.id,
+      gallery_id: galleryId,
       owner_role: ownerRole,
       ...(galleryProfileId ? { gallery_profile_id: galleryProfileId } : {}),
       title: title.trim(),
@@ -177,6 +186,7 @@ export async function createExhibition(formData: FormData) {
   console.log('[Exhibitions] createExhibition succeeded', {
     exhibitionId: exhibition.id,
     ownerRole,
+    galleryId,
   });
 
   // Add artists to exhibition
@@ -198,6 +208,7 @@ export async function createExhibition(formData: FormData) {
 
   revalidatePath('/exhibitions');
   revalidatePath(`/artists/${user.id}`);
+  if (galleryId !== user.id) revalidatePath(`/artists/${galleryId}`);
 
   const artistNames: string[] = [];
   if (artistIds.length > 0) {

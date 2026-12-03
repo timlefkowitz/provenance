@@ -25,6 +25,7 @@ export default defineConfig({
       'src/lib/moderation/**/*.test.ts',
       'src/lib/feed/**/*.test.ts',
       'src/app/exhibitions/_helpers/**/*.test.ts',
+      'src/lib/exhibitions/**/*.test.ts',
       'src/lib/auth/safe-next-path.test.ts',
       'src/lib/image-fingerprint/**/*.test.ts',
       'src/lib/portal-graphs/**/*.test.ts',
