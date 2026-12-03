@@ -77,14 +77,20 @@ export type WallLabelOptions = {
 /**
  * Sticker sizes for label printers, as printed (wider than tall; rollPortrait
  * turns them). One wall label per sticker.
+ *
+ * feedTall: the printer's driver lists this paper narrow side first (the
+ * roll's width across the print head, then its length), e.g. a Brother QL's
+ * "62 mm × 100 mm" is 62 mm wide. The printed page must have that shape or
+ * the driver shrinks, crops or splits it, so a wide label on such paper is
+ * printed turned a quarter turn (see stickerPage).
  */
 export const LABEL_ROLLS = {
-  shipping: { name: '4 × 6 in', hint: 'Shipping labels: Rollo, Zebra, DYMO 4XL, MUNBYN', widthIn: 6, heightIn: 4 },
-  dymoLarge: { name: '4 × 2⅓ in', hint: 'DYMO 30256 shipping', widthIn: 4, heightIn: 2.31 },
-  brother62: { name: '62 × 100 mm', hint: 'Brother QL, 62 mm roll', widthIn: 3.94, heightIn: 2.44 },
-  fourByThree: { name: '4 × 3 in', hint: 'Zebra, Rollo', widthIn: 4, heightIn: 3 },
-  address: { name: '3½ × 1⅛ in', hint: 'DYMO 30252 address: artist and title only fit well', widthIn: 3.5, heightIn: 1.125 },
-  custom: { name: 'Custom', hint: 'Your sticker size', widthIn: 0, heightIn: 0 },
+  shipping: { name: '4 × 6 in', hint: 'Shipping labels: Rollo, Zebra, DYMO 4XL, MUNBYN', widthIn: 6, heightIn: 4, feedTall: true },
+  dymoLarge: { name: '4 × 2⅓ in', hint: 'DYMO 30256 shipping', widthIn: 4, heightIn: 2.31, feedTall: true },
+  brother62: { name: '62 × 100 mm', hint: 'Brother QL, DK-11202 or 62 mm roll', widthIn: 3.94, heightIn: 2.44, feedTall: true },
+  fourByThree: { name: '4 × 3 in', hint: 'Zebra, Rollo', widthIn: 4, heightIn: 3, feedTall: false },
+  address: { name: '3½ × 1⅛ in', hint: 'DYMO 30252 address: artist and title only fit well', widthIn: 3.5, heightIn: 1.125, feedTall: true },
+  custom: { name: 'Custom', hint: 'Your sticker size', widthIn: 0, heightIn: 0, feedTall: false },
 } as const;
 
 export type LabelRollKey = keyof typeof LABEL_ROLLS;
@@ -115,6 +121,23 @@ export function rollDimensions(options: Pick<WallLabelOptions, 'rollSize' | 'rol
   const h = options.rollSize === 'custom' ? clamp(options.rollHeightIn, 2) : preset.heightIn;
   const wide = { widthIn: Math.max(w, h), heightIn: Math.min(w, h) };
   return options.rollPortrait ? { widthIn: wide.heightIn, heightIn: wide.widthIn } : wide;
+}
+
+/**
+ * The page sent to the printer for one sticker: the shape the printer's driver
+ * expects (see LABEL_ROLLS feedTall), and whether the label is turned a
+ * quarter turn to sit on it. A custom size prints exactly as entered.
+ */
+export function stickerPage(
+  options: Pick<WallLabelOptions, 'rollSize' | 'rollWidthIn' | 'rollHeightIn' | 'rollPortrait'>,
+): { widthIn: number; heightIn: number; rotated: boolean } {
+  const sticker = rollDimensions(options);
+  const preset = LABEL_ROLLS[options.rollSize] ?? LABEL_ROLLS.shipping;
+  const labelWide = sticker.widthIn > sticker.heightIn;
+  const rotated = preset.feedTall && labelWide;
+  return rotated
+    ? { widthIn: sticker.heightIn, heightIn: sticker.widthIn, rotated }
+    : { ...sticker, rotated };
 }
 
 /**
@@ -377,6 +400,7 @@ export function buildWallLabelsHtml(
   const institutional = !roll && options.layout !== 'compact';
   // Stickers scale the standard label's type and QR code to their size.
   const sticker = roll ? rollDimensions(options) : null;
+  const page = roll ? stickerPage(options) : null;
   const stickerScale = sticker ? labelStickerScale(sticker) : 1;
   const stickerPadIn = sticker ? Math.max(0.06, +(0.14 * stickerScale).toFixed(3)) : 0;
   const qrBase = sticker
@@ -436,7 +460,9 @@ export function buildWallLabelsHtml(
   };
 
   const body = sticker
-    ? items.map((a) => `<div class="sticker">${label(a)}</div>`).join('')
+    ? items
+        .map((a) => (page?.rotated ? `<div class="page"><div class="sticker">${label(a)}</div></div>` : `<div class="sticker">${label(a)}</div>`))
+        .join('')
     : institutional
     ? chunk(items, g.cols * g.rows)
         .map((page) => `<div class="sheet">${page.map(label).join('')}</div>`)
@@ -449,7 +475,7 @@ export function buildWallLabelsHtml(
 <html lang="en"><head><meta charset="utf-8" />
 <title>Wall Labels — ${esc(docTitle)}</title>
 <style>
-  @page { ${sticker ? `size: ${sticker.widthIn}in ${sticker.heightIn}in; margin: 0;` : `size: letter ${g.orientation}; margin: ${LABEL_PAGE_MARGIN_IN}in;`} }
+  @page { ${page ? `size: ${page.widthIn}in ${page.heightIn}in; margin: 0;` : `size: letter ${g.orientation}; margin: ${LABEL_PAGE_MARGIN_IN}in;`} }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: ${font.stack}; background: #fff; color: #111; }
   ${font.stroke ? '/* No medium weight: a hairline stroke thickens the text a touch. */\n  .body { -webkit-text-stroke: 0.018em currentColor; }' : ''}
@@ -473,6 +499,16 @@ export function buildWallLabelsHtml(
   .sticker { width: ${sticker.widthIn}in; height: ${sticker.heightIn}in; overflow: hidden; break-after: page; page-break-after: always; }
   .sticker:last-child { break-after: auto; page-break-after: auto; }
   .sticker .label { width: 100%; height: 100%; overflow: hidden; border: 0; padding: ${stickerPadIn}in ${+(stickerPadIn * 1.15).toFixed(3)}in; gap: ${+(0.14 * stickerScale).toFixed(3)}in; }
+  ${
+    page?.rotated
+      ? `/* The printer's paper is narrow side first: each label is turned a quarter turn onto it. */
+  .page { position: relative; width: ${page.widthIn}in; height: ${page.heightIn}in; overflow: hidden; break-after: page; page-break-after: always; }
+  .page:last-child { break-after: auto; page-break-after: auto; }
+  .page .sticker { position: absolute; top: 0; left: 0; transform-origin: 0 0; transform: translateX(${page.widthIn}in) rotate(90deg); break-after: auto; page-break-after: auto; }
+  /* On screen the labels read upright. */
+  @media screen { .page { width: auto; height: auto; overflow: visible; } .page .sticker { position: static; transform: none; } }`
+      : ''
+  }
   @media screen { html { background: #8a8a8a; } body { padding: 0.3in; } .sticker { background: #fff; margin: 0 auto 0.3in; box-shadow: 0 2px 10px rgba(0,0,0,0.3); } }`
       : ''
   }
