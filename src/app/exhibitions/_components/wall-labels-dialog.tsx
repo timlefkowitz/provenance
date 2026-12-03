@@ -802,7 +802,9 @@ function LabelSample({ options }: { options: WallLabelOptions }) {
   return (
     <div
       aria-label="Label preview"
-      className={`mt-1 overflow-hidden rounded-sm border border-[#d0cdc8] bg-white text-[#111] ${sticker ? 'mx-auto' : 'px-4 py-3'}`}
+      // shrink-0: the dialog is a scrolling flex column, and an overflow-hidden
+      // child there gets squashed to fit instead of scrolling, clipping the label.
+      className={`mt-1 shrink-0 overflow-hidden rounded-sm border border-[#d0cdc8] bg-white text-[#111] ${sticker ? 'mx-auto' : 'px-4 py-3'}`}
       style={{
         fontFamily: font.stack,
         WebkitTextStroke: font.stroke ? '0.018em currentColor' : undefined,
