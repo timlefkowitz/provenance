@@ -33,7 +33,10 @@ export type QuickExhibitionListingInput = {
  */
 export async function createQuickExhibitionListings(
   formData: FormData,
-): Promise<{ success: true; created: number } | { success: false; error: string }> {
+): Promise<
+  | { success: true; created: number; photoFailedTitles: string[] }
+  | { success: false; error: string }
+> {
   const exhibitionId = (formData.get('exhibitionId') as string)?.trim();
   const itemsRaw = formData.get('items') as string | null;
 
@@ -117,6 +120,9 @@ export async function createQuickExhibitionListings(
 
   const adminClient = getSupabaseServerAdminClient();
   let created = 0;
+  // Works saved without their photo because the upload failed; the text is
+  // kept and the photo can be added later from the work's tile.
+  const photoFailedTitles: string[] = [];
 
   for (const row of cleaned) {
     const metadata: Record<string, unknown> = {};
@@ -129,11 +135,8 @@ export async function createQuickExhibitionListings(
       try {
         imageUrl = await artworkImageUploader.upload(client, adminClient, imageFile, user.id);
       } catch (uploadErr) {
-        console.error('[Exhibitions] createQuickExhibitionListings: image upload failed', uploadErr);
-        return {
-          success: false,
-          error: `Image upload failed for "${row.title}". Try a smaller file or another image.`,
-        };
+        console.error('[Exhibitions] createQuickExhibitionListings: image upload failed, saving without photo', uploadErr);
+        photoFailedTitles.push(row.title);
       }
     }
 
@@ -200,7 +203,10 @@ export async function createQuickExhibitionListings(
     return { success: false, error: 'Could not save listings. Try again.' };
   }
 
-  console.log('[Exhibitions] createQuickExhibitionListings success', { created });
+  console.log('[Exhibitions] createQuickExhibitionListings success', {
+    created,
+    photoFailed: photoFailedTitles.length,
+  });
   revalidatePath('/exhibitions');
   revalidatePath(`/exhibitions/${exhibitionId}`);
   scheduleExhibitionArtworkFingerprints(exhibitionId);
@@ -216,5 +222,5 @@ export async function createQuickExhibitionListings(
       })),
   );
 
-  return { success: true, created };
+  return { success: true, created, photoFailedTitles };
 }

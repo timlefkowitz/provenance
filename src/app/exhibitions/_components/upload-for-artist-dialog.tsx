@@ -116,6 +116,7 @@ export function UploadForArtistDialog({
       const uploadedKeys = new Set<string>();
       let artistOnPlatform = false;
       let failure: string | null = null;
+      const withoutPhoto: string[] = [];
 
       // One work per request keeps each call under the host's body-size limit.
       for (const [index, row] of toUpload.entries()) {
@@ -137,21 +138,45 @@ export function UploadForArtistDialog({
             },
           ]),
         );
-        try {
-          if (row.file) fd.append(`image_${row.key}`, await prepareImageForUpload(row.file));
-          const result = await uploadArtworksForArtist(fd);
-          createdIds.push(...result.artworkIds);
-          if (!result.success) {
-            failure = result.error;
-            break;
+        let photo: File | null = null;
+        if (row.file) {
+          try {
+            photo = await prepareImageForUpload(row.file);
+          } catch (err) {
+            console.error('[UploadForArtistDialog] prepare photo failed', err);
+            withoutPhoto.push(row.title.trim());
           }
-          artistOnPlatform = result.artistOnPlatform;
-          uploadedKeys.add(row.key);
+        }
+        let result: Awaited<ReturnType<typeof uploadArtworksForArtist>> | null = null;
+        try {
+          const withPhoto = new FormData();
+          fd.forEach((value, name) => withPhoto.append(name, value));
+          if (photo) withPhoto.append(`image_${row.key}`, photo);
+          result = await uploadArtworksForArtist(withPhoto);
         } catch (err) {
           console.error('[UploadForArtistDialog] upload failed', err);
-          failure = err instanceof Error ? err.message : 'Upload failed';
+          if (photo) {
+            // The request with the photo didn't go through; save the details alone.
+            try {
+              result = await uploadArtworksForArtist(fd);
+              withoutPhoto.push(row.title.trim());
+            } catch (retryErr) {
+              console.error('[UploadForArtistDialog] retry without photo failed', retryErr);
+            }
+          }
+          if (!result) {
+            failure = err instanceof Error ? err.message : 'Upload failed';
+            break;
+          }
+        }
+        createdIds.push(...result.artworkIds);
+        if (!result.success) {
+          failure = result.error;
           break;
         }
+        withoutPhoto.push(...result.photoFailedTitles);
+        artistOnPlatform = result.artistOnPlatform;
+        uploadedKeys.add(row.key);
       }
 
       let notified = false;
@@ -171,6 +196,13 @@ export function UploadForArtistDialog({
               : `${works} added. The artist isn't on Provenance yet; the works link to them when they claim their profile.`,
         );
         router.refresh();
+      }
+      if (withoutPhoto.length > 0) {
+        const names = withoutPhoto.map((t) => `"${t}"`).join(', ');
+        toast.warning(
+          `Photo couldn't be uploaded for ${names}. The details were saved; add the photo from the work's tile.`,
+          { duration: 10000 },
+        );
       }
 
       if (failure) {

@@ -34,6 +34,7 @@ import { AddToCartButton } from '~/app/cart/_components/add-to-cart-button';
 import { BuyNowButton } from '~/app/cart/_components/buy-now-button';
 import { formatPrice } from '~/lib/cart/format';
 import { formatDimensions } from '~/lib/dimensions';
+import { MAX_UPLOAD_IMAGE_BYTES, prepareImageForUpload } from '~/lib/client-image-upload';
 
 /** Visitor-side "request to reserve" settings; null when reserving is off. */
 export interface ReserveOptions {
@@ -752,33 +753,90 @@ function AddArtworkDialog({
     }));
 
     startManualTransition(async () => {
-      try {
+      // One work per request: a single bad or oversized photo can't sink the
+      // rest, and if the photo can't be sent at all the text is saved alone.
+      const saveRow = async (row: ManualRow, file: File | null) => {
         const fd = new FormData();
         fd.append('exhibitionId', exhibitionId);
-        fd.append('items', JSON.stringify(payload));
-        for (const r of rowsWithTitle) {
-          if (r.file && r.file.size > 0) {
-            fd.append(`image_${r.key}`, r.file);
+        fd.append('items', JSON.stringify(payload.filter((p) => p.key === row.key)));
+        if (file) fd.append(`image_${row.key}`, file);
+        return createQuickExhibitionListings(fd);
+      };
+
+      let created = 0;
+      const savedKeys = new Set<string>();
+      const withoutPhoto: string[] = [];
+      let failure: string | null = null;
+
+      for (const row of rowsWithTitle) {
+        const title = row.title.trim();
+        let file: File | null = null;
+        if (row.file && row.file.size > 0) {
+          try {
+            file = await prepareImageForUpload(row.file);
+            if (file.size > MAX_UPLOAD_IMAGE_BYTES) file = null;
+          } catch (e: unknown) {
+            console.error('[ExhibitionDetails] prepare photo failed', e);
+            file = null;
           }
+          if (!file) withoutPhoto.push(title);
         }
-        const result = await createQuickExhibitionListings(fd);
-        if (!result.success) {
-          console.error('[ExhibitionDetails] Manual listings failed', result.error);
-          toast.error(result.error);
-          return;
+
+        let result: Awaited<ReturnType<typeof createQuickExhibitionListings>> | null = null;
+        try {
+          result = await saveRow(row, file);
+        } catch (e: unknown) {
+          console.error('[ExhibitionDetails] Manual listing error', e);
+          if (file) {
+            // The request with the photo didn't go through; keep the text.
+            try {
+              result = await saveRow(row, null);
+              withoutPhoto.push(title);
+            } catch (retryErr: unknown) {
+              console.error('[ExhibitionDetails] Manual listing retry error', retryErr);
+            }
+          }
+          if (!result) failure = e instanceof Error ? e.message : 'Failed to save listings';
         }
-        toast.success(
-          result.created === 1
-            ? 'Listing added to the show.'
-            : `${result.created} listings added to the show.`,
-        );
-        setOpen(false);
-        resetDialog();
-        router.refresh();
-      } catch (e: unknown) {
-        console.error('[ExhibitionDetails] Manual listings error', e);
-        toast.error(e instanceof Error ? e.message : 'Failed to save listings');
+
+        if (result && !result.success) {
+          console.error('[ExhibitionDetails] Manual listing failed', result.error);
+          failure = result.error;
+        } else if (result?.success) {
+          created += result.created;
+          withoutPhoto.push(...result.photoFailedTitles);
+          savedKeys.add(row.key);
+        }
+        if (failure) break;
       }
+
+      if (created > 0) {
+        toast.success(
+          created === 1 ? 'Listing added to the show.' : `${created} listings added to the show.`,
+        );
+        router.refresh();
+      }
+      if (withoutPhoto.length > 0) {
+        const names = withoutPhoto.map((t) => `"${t}"`).join(', ');
+        toast.warning(
+          `Photo couldn't be uploaded for ${names}. The details were saved; add the photo from the work's tile.`,
+          { duration: 10000 },
+        );
+      }
+
+      if (failure) {
+        toast.error(failure);
+        // Keep only the rows that still need saving.
+        setManualRows((rows) => {
+          const left = rows.filter((r) => !savedKeys.has(r.key));
+          rows.filter((r) => savedKeys.has(r.key)).forEach(revokePreview);
+          return left.length > 0 ? left : [emptyManualRow()];
+        });
+        return;
+      }
+
+      setOpen(false);
+      resetDialog();
     });
   };
 

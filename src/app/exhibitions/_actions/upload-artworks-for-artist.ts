@@ -21,7 +21,13 @@ import {
 } from '../_helpers/artist-upload';
 
 export type UploadArtworksForArtistResult =
-  | { success: true; artworkIds: string[]; artistOnPlatform: boolean }
+  | {
+      success: true;
+      artworkIds: string[];
+      artistOnPlatform: boolean;
+      /** Works saved without their photo because the upload failed. */
+      photoFailedTitles: string[];
+    }
   | { success: false; error: string; artworkIds: string[] };
 
 type ExhibitionRow = { id: string; gallery_id: string; title: string; owner_role: string };
@@ -204,6 +210,7 @@ export async function uploadArtworksForArtist(
           .maybeSingle();
 
     const createdIds: string[] = [];
+    const photoFailedTitles: string[] = [];
 
     for (const item of items) {
       const imageFile = formData.get(`image_${item.key}`);
@@ -212,12 +219,12 @@ export async function uploadArtworksForArtist(
         try {
           imageUrl = await artworkImageUploader.upload(client, adminClient, imageFile, user.id);
         } catch (uploadErr) {
-          console.error('[Exhibitions] uploadArtworksForArtist image upload failed', uploadErr);
-          return {
-            success: false,
-            error: `Image upload failed for "${item.title}". Try a smaller photo.`,
-            artworkIds: createdIds,
-          };
+          // Keep the work's details; the photo can be added from its tile later.
+          console.error(
+            '[Exhibitions] uploadArtworksForArtist image upload failed, saving without photo',
+            uploadErr,
+          );
+          photoFailedTitles.push(item.title);
         }
       }
 
@@ -319,6 +326,7 @@ export async function uploadArtworksForArtist(
       success: true,
       artworkIds: createdIds,
       artistOnPlatform: Boolean(artist.accountId),
+      photoFailedTitles,
     };
   } catch (err) {
     console.error('[Exhibitions] uploadArtworksForArtist failed', err);
