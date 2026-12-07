@@ -53,15 +53,25 @@ function InquiryRow({ inquiry, artworkId }: { inquiry: Inquiry; artworkId: strin
           className={
             inquiry.inquiry_type === 'purchase'
               ? 'bg-green-100 text-green-800 border-green-200'
-              : 'bg-wine/10 text-wine border-wine/20'
+              : inquiry.inquiry_type === 'reproduction'
+                ? 'bg-amber-100 text-amber-900 border-amber-200'
+                : 'bg-wine/10 text-wine border-wine/20'
           }
         >
-          {inquiry.inquiry_type === 'purchase' ? 'Purchase' : 'Inquiry'}
+          {inquiry.inquiry_type === 'purchase'
+            ? 'Purchase'
+            : inquiry.inquiry_type === 'reproduction'
+              ? 'Reproduction'
+              : 'Inquiry'}
         </Badge>
       </td>
       <td className="px-4 py-4 align-top max-w-xs">
         {inquiry.message ? (
-          <p className="font-serif text-xs text-ink/70 leading-relaxed line-clamp-3">
+          <p
+            className={`font-serif text-xs text-ink/70 leading-relaxed whitespace-pre-line ${
+              inquiry.inquiry_type === 'reproduction' ? '' : 'line-clamp-3'
+            }`}
+          >
             {inquiry.message}
           </p>
         ) : (

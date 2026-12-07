@@ -72,7 +72,84 @@ export type WallLabelOptions = {
   rollHeightIn: number;
   /** Print the sticker turned a quarter turn (tall instead of wide). */
   rollPortrait: boolean;
+  /** Per-line size, bold and italic; a line left out uses LABEL_LINES' default. */
+  lineStyles: Partial<Record<LabelLineKey, LabelLineStyle>>;
 };
+
+/**
+ * Each line of a wall label with its normal size (pt, standard and large
+ * labels) and weight/slant. lineStyles changes any of them per line.
+ */
+export const LABEL_LINES = {
+  artist: { name: 'Artist', pt: 10, largePt: 12, bold: true, italic: false },
+  title: { name: 'Title & year', pt: 9.5, largePt: 11, bold: false, italic: true },
+  medium: { name: 'Medium', pt: 9, largePt: 10, bold: false, italic: false },
+  dimensions: { name: 'Dimensions', pt: 9, largePt: 10, bold: false, italic: false },
+  edition: { name: 'Edition', pt: 9, largePt: 10, bold: false, italic: false },
+  price: { name: 'Price', pt: 9, largePt: 10, bold: false, italic: false },
+  creditLine: { name: 'Credit line', pt: 8, largePt: 9, bold: false, italic: false },
+  description: { name: 'Description', pt: 7.5, largePt: 9, bold: false, italic: false },
+  artistBio: { name: 'Artist bio', pt: 7, largePt: 8.5, bold: false, italic: false },
+} as const;
+
+export type LabelLineKey = keyof typeof LABEL_LINES;
+
+/** size multiplies the line's normal size (1 = normal), on top of textSize. */
+export type LabelLineStyle = { size: number; bold: boolean; italic: boolean };
+
+/** Size steps offered per line. */
+export const LABEL_LINE_SIZE_STEPS = [0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.4, 1.6, 1.8, 2] as const;
+
+/** A printed line's defaults, for resolveLineStyle and the line styles editor. */
+export type LineStyleDefault = { bold: boolean; italic: boolean; /** CSS weight when bold (700). */ boldWeight?: number };
+
+/** A line's style: its saved choice, else its default. */
+export function resolveLineStyle(def: LineStyleDefault, saved: LabelLineStyle | undefined): LabelLineStyle {
+  return { size: 1, bold: def.bold, italic: def.italic, ...saved };
+}
+
+/** True when a saved style differs from the line's default. */
+export function lineStyleChanged(def: LineStyleDefault, saved: LabelLineStyle | undefined): boolean {
+  const s = resolveLineStyle(def, saved);
+  return s.size !== 1 || s.bold !== def.bold || s.italic !== def.italic;
+}
+
+/** CSS font-weight/font-style for a resolved style. */
+export function lineFontCss(def: LineStyleDefault, style: LabelLineStyle): { weight: number; italic: boolean } {
+  return { weight: style.bold ? def.boldWeight ?? 700 : 400, italic: style.italic };
+}
+
+/** Keeps stored line styles to known lines and sane values. */
+function sanitizeLineStyles<K extends string>(keys: Record<K, unknown>, raw: unknown): Partial<Record<K, LabelLineStyle>> {
+  const clean: Partial<Record<K, LabelLineStyle>> = {};
+  if (!raw || typeof raw !== 'object') return clean;
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!(key in keys) || !value || typeof value !== 'object') continue;
+    const v = value as Partial<LabelLineStyle>;
+    if (typeof v.size !== 'number' || !Number.isFinite(v.size) || typeof v.bold !== 'boolean' || typeof v.italic !== 'boolean') {
+      continue;
+    }
+    clean[key as K] = { size: Math.min(2, Math.max(0.6, v.size)), bold: v.bold, italic: v.italic };
+  }
+  return clean;
+}
+
+const ARTIST_BOLD = { boldWeight: 800 } as const;
+
+/** The artist name keeps its heavier bold. */
+function labelLineDefault(key: LabelLineKey): LineStyleDefault {
+  return key === 'artist' ? { ...LABEL_LINES[key], ...ARTIST_BOLD } : LABEL_LINES[key];
+}
+
+/** A wall label line's style: its saved choice, else the default. */
+export function labelLineStyle(options: Pick<WallLabelOptions, 'lineStyles'>, key: LabelLineKey): LabelLineStyle {
+  return resolveLineStyle(labelLineDefault(key), options.lineStyles?.[key]);
+}
+
+/** CSS font-weight/font-style for a wall label line. */
+export function labelLineFontCss(key: LabelLineKey, style: LabelLineStyle): { weight: number; italic: boolean } {
+  return lineFontCss(labelLineDefault(key), style);
+}
 
 /**
  * Sticker sizes for label printers, as printed (wider than tall; rollPortrait
@@ -151,6 +228,7 @@ export const LABEL_FONTS = {
   palatino: { name: 'Palatino', stack: "Palatino, 'Palatino Linotype', 'Book Antiqua', Georgia, serif", stroke: false },
   didot: { name: 'Didot', stack: "Didot, 'Bodoni 72', 'Bodoni MT', Georgia, serif", stroke: false },
   helvetica: { name: 'Helvetica', stack: "'Helvetica Neue', Helvetica, Arial, sans-serif", stroke: false },
+  arial: { name: 'Arial', stack: "Arial, 'Helvetica Neue', Helvetica, sans-serif", stroke: false },
   avenir: { name: 'Avenir', stack: "'Avenir Next', Avenir, 'Segoe UI', 'Century Gothic', sans-serif", stroke: false },
   futura: { name: 'Futura', stack: "Futura, 'Century Gothic', 'Trebuchet MS', sans-serif", stroke: false },
   gill: { name: 'Gill Sans', stack: "'Gill Sans', 'Gill Sans MT', Calibri, sans-serif", stroke: false },
@@ -198,6 +276,7 @@ export const DEFAULT_LABEL_OPTIONS: WallLabelOptions = {
   rollWidthIn: 4,
   rollHeightIn: 2,
   rollPortrait: false,
+  lineStyles: {},
 };
 
 /** Keeps a font or text size read from storage to one that exists. */
@@ -210,6 +289,7 @@ export function sanitizeLabelStyle<T extends Partial<WallLabelOptions>>(options:
   if (typeof out.rollWidthIn !== 'number' || !Number.isFinite(out.rollWidthIn)) delete out.rollWidthIn;
   if (typeof out.rollHeightIn !== 'number' || !Number.isFinite(out.rollHeightIn)) delete out.rollHeightIn;
   if (typeof out.rollPortrait !== 'boolean') delete out.rollPortrait;
+  if (out.lineStyles !== undefined) out.lineStyles = sanitizeLineStyles(LABEL_LINES, out.lineStyles);
   return out;
 }
 
@@ -415,15 +495,15 @@ export function buildWallLabelsHtml(
     const year = options.year ? getYear(a.creation_date) : '';
     const title = esc(a.title || 'Untitled');
     const titleLine = year ? `${title}, ${year}` : title;
-    const meta: string[] = [];
-    if (options.medium && a.medium?.trim()) meta.push(esc(a.medium.trim()));
+    const meta: Array<[LabelLineKey, string]> = [];
+    if (options.medium && a.medium?.trim()) meta.push(['medium', esc(a.medium.trim())]);
     if (options.dimensions && (a.dimensions?.trim() || a.image_dimensions?.trim())) {
-      meta.push(esc(formatAllDimensions(a.dimensions, a.image_dimensions, a.image_dimensions_label)));
+      meta.push(['dimensions', esc(formatAllDimensions(a.dimensions, a.image_dimensions, a.image_dimensions_label))]);
     }
-    if (options.edition && a.edition?.trim()) meta.push(`Edition ${esc(a.edition.trim())}`);
+    if (options.edition && a.edition?.trim()) meta.push(['edition', `Edition ${esc(a.edition.trim())}`]);
     if (options.price) {
       const price = formatPrintPrice(a.price, options.priceSymbol);
-      if (price) meta.push(esc(price));
+      if (price) meta.push(['price', esc(price)]);
     }
     const credit = options.creditLine ? esc(a.credit_line?.trim()) : '';
     const description = options.description ? esc(a.description?.trim()) : '';
@@ -450,7 +530,7 @@ export function buildWallLabelsHtml(
         <div class="body">
           ${a.artist_name ? `<div class="artist">${esc(a.artist_name)}</div>` : ''}
           <div class="title">${titleLine}</div>
-          ${meta.map((m) => `<div class="meta">${m}</div>`).join('')}
+          ${meta.map(([key, m]) => `<div class="meta ${key}">${m}</div>`).join('')}
           ${credit ? `<div class="credit">${credit}</div>` : ''}
           ${description ? `<div class="description">${description}</div>` : ''}
           ${bio ? `<div class="bio">${bio.replace(/\n+/g, '<br />')}</div>` : ''}
@@ -470,6 +550,13 @@ export function buildWallLabelsHtml(
     : `<div class="flow">${items.map(label).join('')}</div>`;
 
   const pt = (n: number) => `calc(var(--k, 1) * ${+(n * textScale * stickerScale).toFixed(2)}pt)`;
+  /** A line's size, weight and slant from its LABEL_LINES default and lineStyles. */
+  const lineCss = (key: LabelLineKey) => {
+    const d = LABEL_LINES[key];
+    const s = labelLineStyle(options, key);
+    const f = labelLineFontCss(key, s);
+    return `font-size: ${pt((large ? d.largePt : d.pt) * s.size)}; font-weight: ${f.weight}; font-style: ${f.italic ? 'italic' : 'normal'};`;
+  };
 
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8" />
@@ -519,12 +606,16 @@ export function buildWallLabelsHtml(
     display: flex; gap: 0.14in; align-items: stretch;
   }
   .body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .artist { font-size: ${pt(large ? 12 : 10)}; font-weight: 800; line-height: 1.25; margin-bottom: 5px; }
-  .title { font-size: ${pt(large ? 11 : 9.5)}; font-style: italic; line-height: 1.3; }
-  .meta { font-size: ${pt(large ? 10 : 9)}; line-height: 1.4; }
-  .credit { font-size: ${pt(large ? 9 : 8)}; color: #333; margin-top: 3px; }
-  .description { font-size: ${pt(large ? 9 : 7.5)}; line-height: 1.45; color: #1a1a1a; margin-top: 6px; }
-  .bio { font-size: ${pt(large ? 8.5 : 7)}; line-height: 1.45; color: #333; margin-top: 6px; padding-top: 5px; border-top: 0.5pt solid #e5e0da; }
+  .artist { ${lineCss('artist')} line-height: 1.25; margin-bottom: 5px; }
+  .title { ${lineCss('title')} line-height: 1.3; }
+  .meta { line-height: 1.4; }
+  .meta.medium { ${lineCss('medium')} }
+  .meta.dimensions { ${lineCss('dimensions')} }
+  .meta.edition { ${lineCss('edition')} }
+  .meta.price { ${lineCss('price')} }
+  .credit { ${lineCss('creditLine')} color: #333; margin-top: 3px; }
+  .description { ${lineCss('description')} line-height: 1.45; color: #1a1a1a; margin-top: 6px; }
+  .bio { ${lineCss('artistBio')} line-height: 1.45; color: #333; margin-top: 6px; padding-top: 5px; border-top: 0.5pt solid #e5e0da; }
   .qr-col { flex: none; display: grid; grid-template-columns: var(--qs); gap: 0.06in; align-content: ${options.qrPosition === 'bottom' ? 'end' : 'start'}; }
   .qr-col.two { grid-template-columns: var(--qs) var(--qs); }
   .qr-item { width: var(--qs); text-align: center; }
@@ -659,7 +750,34 @@ export type WallGroupLabelOptions = {
   direction: string;
   /** Optional name for the wall, e.g. "North wall". */
   wallName: string;
+  /** Per-line size, bold and italic; a line left out uses GROUP_LABEL_LINES' default. */
+  lineStyles: Partial<Record<GroupLabelLineKey, LabelLineStyle>>;
 };
+
+/** Each line of a wall group label with its normal size (pt) and weight/slant. */
+export const GROUP_LABEL_LINES = {
+  kicker: { name: 'Exhibition name', pt: 7, bold: false, italic: false },
+  heading: { name: 'Heading', pt: 15, bold: true, italic: false },
+  direction: { name: 'Reading order', pt: 9, bold: false, italic: true },
+  artist: { name: 'Artist', pt: 10, bold: true, italic: false },
+  title: { name: 'Title', pt: 9.5, bold: false, italic: true },
+  medium: { name: 'Medium', pt: 8.5, bold: false, italic: false },
+  dimensions: { name: 'Dimensions', pt: 8.5, bold: false, italic: false },
+  price: { name: 'Price', pt: 8.5, bold: false, italic: false },
+  qrCaption: { name: 'QR caption', pt: 7, bold: false, italic: false },
+} as const;
+
+export type GroupLabelLineKey = keyof typeof GROUP_LABEL_LINES;
+
+/** A group label line's style: its saved choice, else the default. */
+export function groupLabelLineStyle(options: Pick<WallGroupLabelOptions, 'lineStyles'>, key: GroupLabelLineKey): LabelLineStyle {
+  return resolveLineStyle(GROUP_LABEL_LINES[key], options.lineStyles?.[key]);
+}
+
+/** Keeps group label line styles read from storage to known lines and sane values. */
+export function sanitizeGroupLabelLineStyles(raw: unknown): Partial<Record<GroupLabelLineKey, LabelLineStyle>> {
+  return sanitizeLineStyles(GROUP_LABEL_LINES, raw);
+}
 
 export const DEFAULT_WALL_GROUP_LABEL_OPTIONS: WallGroupLabelOptions = {
   year: true,
@@ -670,6 +788,7 @@ export const DEFAULT_WALL_GROUP_LABEL_OPTIONS: WallGroupLabelOptions = {
   qrCode: false,
   direction: 'Left to right',
   wallName: '',
+  lineStyles: {},
 };
 
 /**
@@ -687,14 +806,14 @@ export function buildWallGroupLabelHtml(
   const entry = (a: WallLabelItem, i: number) => {
     const year = options.year ? getYear(a.creation_date) : '';
     const title = esc(a.title || 'Untitled');
-    const meta: string[] = [];
-    if (options.medium && a.medium?.trim()) meta.push(esc(a.medium.trim()));
+    const meta: Array<[GroupLabelLineKey, string]> = [];
+    if (options.medium && a.medium?.trim()) meta.push(['medium', esc(a.medium.trim())]);
     if (options.dimensions && (a.dimensions?.trim() || a.image_dimensions?.trim())) {
-      meta.push(esc(formatAllDimensions(a.dimensions, a.image_dimensions, a.image_dimensions_label)));
+      meta.push(['dimensions', esc(formatAllDimensions(a.dimensions, a.image_dimensions, a.image_dimensions_label))]);
     }
     if (options.price) {
       const price = formatPrintPrice(a.price, options.priceSymbol);
-      if (price) meta.push(esc(price));
+      if (price) meta.push(['price', esc(price)]);
     }
     return `
       <li>
@@ -702,11 +821,17 @@ export function buildWallGroupLabelHtml(
         <div>
           ${a.artist_name ? `<div class="artist">${esc(a.artist_name)}</div>` : ''}
           <div class="title">${year ? `${title}, <span class="year">${year}</span>` : title}</div>
-          ${meta.map((m) => `<div class="meta">${m}</div>`).join('')}
+          ${meta.map(([key, m]) => `<div class="meta ${key}">${m}</div>`).join('')}
         </div>
       </li>`;
   };
   const heading = options.wallName.trim();
+  const lineCss = (key: GroupLabelLineKey) => {
+    const d = GROUP_LABEL_LINES[key];
+    const s = groupLabelLineStyle(options, key);
+    const f = lineFontCss(d, s);
+    return `font-size: ${+(d.pt * s.size).toFixed(2)}pt; font-weight: ${f.weight}; font-style: ${f.italic ? 'italic' : 'normal'};`;
+  };
   const qr = options.qrCode && qrSvg ? `<div class="qr"><div class="code">${qrSvg}</div><div class="cap">Scan for the list of works</div></div>` : '';
 
   return `<!DOCTYPE html>
@@ -717,20 +842,23 @@ export function buildWallGroupLabelHtml(
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: Georgia, 'Times New Roman', serif; color: #111; background: #fff; }
   .label { width: ${twoCols ? '7.3in' : '4.6in'}; border: 0.5pt solid #d0cdc8; padding: 0.32in 0.36in 0.34in; }
-  .kicker { font-family: 'Helvetica Neue', Arial, sans-serif; font-size: 7pt; letter-spacing: 0.2em; text-transform: uppercase; color: #888; }
-  .heading { font-size: 15pt; font-weight: bold; line-height: 1.15; margin-top: 0.05in; }
-  .direction { font-size: 9pt; font-style: italic; color: #555; margin-top: 0.1in; padding-bottom: 0.12in; border-bottom: 0.5pt solid #e0dbd4; }
+  .kicker { font-family: 'Helvetica Neue', Arial, sans-serif; ${lineCss('kicker')} letter-spacing: 0.2em; text-transform: uppercase; color: #888; }
+  .heading { ${lineCss('heading')} line-height: 1.15; margin-top: 0.05in; }
+  .direction { ${lineCss('direction')} color: #555; margin-top: 0.1in; padding-bottom: 0.12in; border-bottom: 0.5pt solid #e0dbd4; }
   ol { list-style: none; margin-top: 0.16in; ${twoCols ? 'column-count: 2; column-gap: 0.4in;' : ''} }
   li { display: flex; gap: 0.12in; break-inside: avoid; page-break-inside: avoid; margin-bottom: 0.15in; }
   .num { flex: none; width: 0.2in; font-family: 'Helvetica Neue', Arial, sans-serif; font-size: 8pt; color: #999; padding-top: 1.5pt; }
-  .artist { font-size: 10pt; font-weight: bold; line-height: 1.3; }
-  .title { font-size: 9.5pt; font-style: italic; line-height: 1.35; }
+  .artist { ${lineCss('artist')} line-height: 1.3; }
+  .title { ${lineCss('title')} line-height: 1.35; }
   .title .year { font-style: normal; }
-  .meta { font-size: 8.5pt; line-height: 1.4; color: #333; }
+  .meta { line-height: 1.4; color: #333; }
+  .meta.medium { ${lineCss('medium')} }
+  .meta.dimensions { ${lineCss('dimensions')} }
+  .meta.price { ${lineCss('price')} }
   .qr { display: flex; align-items: center; gap: 0.12in; margin-top: 0.06in; padding-top: 0.14in; border-top: 0.5pt solid #e0dbd4; }
   .qr .code { width: 0.8in; flex: none; }
   .qr svg { width: 100%; height: auto; display: block; }
-  .qr .cap { font-family: 'Helvetica Neue', Arial, sans-serif; font-size: 7pt; color: #888; letter-spacing: 0.04em; }
+  .qr .cap { font-family: 'Helvetica Neue', Arial, sans-serif; ${lineCss('qrCaption')} color: #888; letter-spacing: 0.04em; }
   @media print { * { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
 </style></head>
 <body>

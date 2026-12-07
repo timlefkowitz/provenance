@@ -17,7 +17,14 @@ import type { WallBox } from '~/lib/image-fingerprint/wall-scan';
 import { loadPriceSymbolPref, savePriceSymbolPref } from '~/lib/print-price';
 
 import type { ScanExhibitionWallResult } from '../_actions/scan-exhibition-wall';
-import { DEFAULT_WALL_GROUP_LABEL_OPTIONS, type WallGroupLabelOptions } from '../_helpers/exhibition-print-html';
+import {
+  DEFAULT_WALL_GROUP_LABEL_OPTIONS,
+  GROUP_LABEL_LINES,
+  sanitizeGroupLabelLineStyles,
+  type GroupLabelLineKey,
+  type WallGroupLabelOptions,
+} from '../_helpers/exhibition-print-html';
+import { LabelLineStylesEditor } from './label-line-styles-editor';
 
 const OPTIONS_KEY = 'provenance.exhibition.wallGroupLabelOptions';
 
@@ -42,6 +49,27 @@ const FIELD_TOGGLES: Array<{ key: 'year' | 'medium' | 'dimensions' | 'price' | '
   { key: 'qrCode', label: 'Exhibition QR code' },
 ];
 
+/** The group label lines that print with these choices, in label order. */
+function visibleGroupLines(options: WallGroupLabelOptions): GroupLabelLineKey[] {
+  const named = !!options.wallName.trim();
+  return (Object.keys(GROUP_LABEL_LINES) as GroupLabelLineKey[]).filter((key) => {
+    switch (key) {
+      case 'kicker':
+        return named;
+      case 'direction':
+        return !!options.direction.trim();
+      case 'medium':
+      case 'dimensions':
+      case 'price':
+        return options[key];
+      case 'qrCaption':
+        return options.qrCode;
+      default:
+        return true;
+    }
+  });
+}
+
 function loadOptions(): WallGroupLabelOptions {
   const priceSymbol = loadPriceSymbolPref();
   try {
@@ -49,7 +77,13 @@ function loadOptions(): WallGroupLabelOptions {
     if (raw) {
       const saved = JSON.parse(raw) as Partial<WallGroupLabelOptions>;
       // The wall name is per wall, so it never carries over.
-      return { ...DEFAULT_WALL_GROUP_LABEL_OPTIONS, ...saved, wallName: '', priceSymbol };
+      return {
+        ...DEFAULT_WALL_GROUP_LABEL_OPTIONS,
+        ...saved,
+        lineStyles: sanitizeGroupLabelLineStyles(saved.lineStyles),
+        wallName: '',
+        priceSymbol,
+      };
     }
   } catch {
     // storage unavailable — defaults
@@ -473,6 +507,18 @@ export function WallScanDialog({
                 </div>
               )}
             </div>
+
+            <LabelLineStylesEditor
+              lines={visibleGroupLines(options).map((key) => ({
+                key,
+                ...GROUP_LABEL_LINES[key],
+                ...(key === 'heading' && !options.wallName.trim() ? { name: 'Heading (exhibition title)' } : {}),
+                ...(key === 'heading' && options.wallName.trim() ? { name: 'Heading (wall name)' } : {}),
+              }))}
+              styles={options.lineStyles}
+              onChange={(lineStyles) => setOption('lineStyles', lineStyles)}
+              note="Remembered on this device."
+            />
           </div>
         )}
 

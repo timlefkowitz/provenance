@@ -246,13 +246,14 @@ export async function uploadArtworksForArtist(
           certificate_type: CERTIFICATE_TYPES.SHOW,
           status: 'verified',
           certificate_status: 'verified',
+          // The uploaded price is the work's value everywhere in the app.
+          ...(item.price ? { value: item.price, value_is_public: true } : {}),
           created_by: user.id,
           updated_by: user.id,
           metadata: {
             exhibition_id: exhibitionId,
             exhibition_title: exhibition.title,
             uploaded_for_artist: true,
-            ...(item.price ? { exhibition_list_price: item.price } : {}),
           },
         })
         .select('id')

@@ -20,10 +20,17 @@ import { sendArtistClaimInvite } from '../../certificate/_actions/send-artist-cl
 import { CERTIFICATE_TYPES } from '~/lib/user-roles';
 import { PersonPicker, personValueFromColumns, type PersonValue } from '~/components/person-picker';
 import { invitePeopleForArtworks } from '~/app/artworks/_actions/invite-people-for-artworks';
+import { DimensionsGuessBadge } from '~/components/dimensions-guess-badge';
 import { DimensionsInput } from '~/components/dimensions-input';
-import { CatalogueFields } from '~/app/artworks/add/_components/catalogue-fields';
-import { accessionExample, validateAccessionNumber } from '~/lib/accession-number';
-import { accessionFormatOf, DEFAULT_ACCESSION_SETTINGS, type AccessionSettings } from '~/lib/accession-settings';
+import { isPhotoDerivedDimensions } from '~/lib/artwork-measure/suggest';
+import {
+  AccessionNumbersField,
+  AcquisitionFields,
+  CatalogueFields,
+  RightsFields,
+} from '~/app/artworks/add/_components/catalogue-fields';
+import { yearFromCreationDate } from '~/lib/rights';
+import { DEFAULT_ACCESSION_SETTINGS, type AccessionSettings } from '~/lib/accession-settings';
 import { getAccessionSettingsAction } from '~/app/artworks/_actions/accession-number';
 import {
   FIELD_LABEL,
@@ -44,6 +51,7 @@ type Artwork = {
   certificate_type: string | null;
   creation_date: string | null;
   dimensions: string | null;
+  dimensions_source?: string | null;
   former_owners: string | null;
   auction_history: string | null;
   exhibition_history: string | null;
@@ -68,6 +76,14 @@ type Artwork = {
   accession_number?: string | null;
   image_dimensions?: string | null;
   image_dimensions_label?: string | null;
+  acquisition_method?: string | null;
+  acquisition_date?: string | null;
+  acquisition_source?: string | null;
+  acquisition_source_is_public?: boolean | null;
+  copyright_holder?: string | null;
+  copyright_year?: number | null;
+  rights_status?: string | null;
+  ai_training_opt_out?: boolean | null;
 };
 
 const SWITCH = 'data-[state=checked]:bg-editorial-ink data-[state=unchecked]:bg-editorial-ink/15';
@@ -115,6 +131,8 @@ export function EditProvenanceForm({
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
   const [sentForApproval, setSentForApproval] = useState(false);
+  // Photo-derived dimensions stay flagged until someone types new ones or confirms them.
+  const [dimensionsConfirmed, setDimensionsConfirmed] = useState(false);
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [inviteSuccess, setInviteSuccess] = useState<string | null>(null);
   const [invitePending, startInviteTransition] = useTransition();
@@ -131,6 +149,14 @@ export function EditProvenanceForm({
     classification: artwork.classification || '',
     creditLine: artwork.credit_line || '',
     accessionNumber: artwork.accession_number || '',
+    acquisitionMethod: artwork.acquisition_method || '',
+    acquisitionDate: artwork.acquisition_date || '',
+    acquisitionSource: artwork.acquisition_source || '',
+    acquisitionSourceIsPublic: artwork.acquisition_source_is_public ?? false,
+    copyrightHolder: artwork.copyright_holder || '',
+    copyrightYear: artwork.copyright_year ? String(artwork.copyright_year) : '',
+    rightsStatus: artwork.rights_status || '', // blank = all rights reserved
+    aiTrainingOptOut: artwork.ai_training_opt_out ?? true,
     formerOwners: artwork.former_owners || '',
     auctionHistory: artwork.auction_history || '',
     exhibitionHistory: artwork.exhibition_history || '',
@@ -168,10 +194,17 @@ export function EditProvenanceForm({
       return;
     }
 
+    // Galleries and institutions number every work.
+    if (isTeamRecord && !formData.accessionNumber.trim()) {
+      setError('Please add the accession number (year acquired, artist # and piece #).');
+      return;
+    }
+
     startTransition(async () => {
       try {
         const result = await updateProvenance(artwork.id, {
           ...formData,
+          ...(dimensionsConfirmed ? { dimensionsSource: 'manual' as const } : {}),
           ...(artistTouched ? { artist: artistPerson } : {}),
           ...(ownerTouched ? { owner: ownerPerson } : {}),
         });
@@ -225,9 +258,6 @@ export function EditProvenanceForm({
       cancelled = true;
     };
   }, [accessionProfileId]);
-  const accessionNonstandard =
-    accessionSettings.scheme === 'year_artist_piece' &&
-    validateAccessionNumber(formData.accessionNumber, [], accessionFormatOf(accessionSettings)) === 'nonstandard';
   // Someone else's work whose artist isn't locked to an approving artist.
   const canPickArtist = canSendArtistInvite && !approverName;
 
@@ -421,7 +451,28 @@ export function EditProvenanceForm({
               value={formData.dimensions}
               onChange={(dimensions) => setFormData((prev) => ({ ...prev, dimensions }))}
               inputClassName={FIELD_INPUT}
+              showFeet={isPhotoDerivedDimensions(artwork.dimensions_source) && !dimensionsConfirmed}
             />
+            {isPhotoDerivedDimensions(artwork.dimensions_source) &&
+              !dimensionsConfirmed &&
+              formData.dimensions === (artwork.dimensions || '') &&
+              formData.dimensions && (
+                <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-500/40 bg-amber-50 px-3 py-2">
+                  <DimensionsGuessBadge source={artwork.dimensions_source} showNote />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 text-xs"
+                    onClick={() => setDimensionsConfirmed(true)}
+                  >
+                    Mark as measured
+                  </Button>
+                </div>
+              )}
+            {dimensionsConfirmed && (
+              <p className="text-xs text-ink/60">Will be saved as measured.</p>
+            )}
           </div>
 
           <CatalogueFields
@@ -434,22 +485,30 @@ export function EditProvenanceForm({
           />
 
           {isTeamRecord && (
-            <div className="space-y-2">
-              <Label htmlFor="accessionNumber" className={FIELD_LABEL}>Accession Number</Label>
-              <Input
-                id="accessionNumber"
-                value={formData.accessionNumber}
-                onChange={(e) => setFormData({ ...formData, accessionNumber: e.target.value })}
-                placeholder={`e.g., ${accessionExample(accessionFormatOf(accessionSettings))}`}
-                className={FIELD_INPUT}
-              />
-              {accessionNonstandard && (
-                <p className="text-xs text-amber-700">
-                  Doesn&apos;t follow your numbering format. That&apos;s fine for older numbers.
-                </p>
-              )}
-            </div>
+            <AcquisitionFields
+              acquisitionMethod={formData.acquisitionMethod}
+              acquisitionDate={formData.acquisitionDate}
+              acquisitionSource={formData.acquisitionSource}
+              acquisitionSourceIsPublic={formData.acquisitionSourceIsPublic}
+              creditLine={formData.creditLine}
+              onChange={(patch) => setFormData((prev) => ({ ...prev, ...patch }))}
+            />
           )}
+
+          <AccessionNumbersField
+            items={[{ title: formData.title, accessionNumber: formData.accessionNumber }]}
+            galleryProfileId={artwork.gallery_profile_id ?? null}
+            artistName={artistPerson?.name ?? formData.artist_name}
+            artistProfileId={artwork.artist_profile_id ?? null}
+            creationYear={yearFromCreationDate(formData.creationDate)}
+            acquiredYear={formData.acquisitionDate ? Number(formData.acquisitionDate.slice(0, 4)) : null}
+            settings={accessionSettings}
+            required={isTeamRecord}
+            excludeArtworkId={artwork.id}
+            labelClassName={FIELD_LABEL}
+            inputClassName={FIELD_INPUT}
+            onChange={(_, accessionNumber) => setFormData((prev) => ({ ...prev, accessionNumber }))}
+          />
 
           <div className="space-y-2">
             <Label htmlFor="edition" className={FIELD_LABEL}>Edition</Label>
@@ -633,9 +692,25 @@ export function EditProvenanceForm({
         </div>
       </section>
 
-      {/* 04 — Visibility */}
+      {/* 04 — Rights & reproduction */}
       <section className="space-y-5">
-        <FieldSection index="04" title="Visibility" />
+        <FieldSection index="04" title="Rights & reproduction" />
+        <RightsFields
+          copyrightHolder={formData.copyrightHolder}
+          copyrightYear={formData.copyrightYear}
+          rightsStatus={formData.rightsStatus}
+          aiTrainingOptOut={formData.aiTrainingOptOut}
+          artistName={formData.artist_name}
+          creationDate={formData.creationDate}
+          labelClassName={FIELD_LABEL}
+          inputClassName={FIELD_INPUT}
+          onChange={(patch) => setFormData((prev) => ({ ...prev, ...patch }))}
+        />
+      </section>
+
+      {/* 05 — Visibility */}
+      <section className="space-y-5">
+        <FieldSection index="05" title="Visibility" />
         <PrivacyToggle
           id="isPublic"
           label="Make artwork public"

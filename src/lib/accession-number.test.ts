@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   accessionArtistKey,
+  accessionFieldValues,
+  composeAccessionNumber,
   formatAccessionNumber,
   parseAccessionNumber,
   suggestAccessionNumber,
@@ -106,5 +108,50 @@ describe('institution formats', () => {
     expect(
       suggestAccessionNumber({ year: 2026, artistKey: 'name:new', history: [], continueAfter: '2025.41.03' }),
     ).toBe('2026.42.01');
+  });
+});
+
+describe('composeAccessionNumber', () => {
+  it('builds year.artist.piece with padding', () => {
+    expect(composeAccessionNumber({ year: '2017', artist: '1', piece: '12', series: '' })).toBe('2017.01.12');
+  });
+  it('appends the number in a series', () => {
+    expect(composeAccessionNumber({ year: '2017', artist: '01', piece: '12', series: '3' })).toBe('2017.01.12.3');
+  });
+  it('follows the separator and padding', () => {
+    expect(
+      composeAccessionNumber(
+        { year: '2024', artist: '7', piece: '3', series: '' },
+        { separator: '-', artistDigits: 3, pieceDigits: 1 },
+      ),
+    ).toBe('2024-007-3');
+  });
+  it('is empty until year, artist and piece are complete', () => {
+    expect(composeAccessionNumber({ year: '202', artist: '1', piece: '1', series: '' })).toBe('');
+    expect(composeAccessionNumber({ year: '2024', artist: '', piece: '1', series: '' })).toBe('');
+    expect(composeAccessionNumber({ year: '2024', artist: '1', piece: '0', series: '' })).toBe('');
+  });
+});
+
+describe('accessionFieldValues', () => {
+  it('splits a stored number into its fields', () => {
+    expect(accessionFieldValues('2017.01.12.3')).toEqual({ year: '2017', artist: '1', piece: '12', series: '3' });
+  });
+  it('returns null for other formats and objects in parts', () => {
+    expect(accessionFieldValues('L.1998.4')).toBeNull();
+    expect(accessionFieldValues('2017.01.12a-c')).toBeNull();
+  });
+});
+
+describe('suggestAccessionNumber with a typed artist number', () => {
+  it('uses that artist number and continues its pieces', () => {
+    expect(
+      suggestAccessionNumber({
+        year: 2024,
+        artistKey: 'name:someone new',
+        history: [{ accessionNumber: '2024.05.02', artistKey: 'name:other' }],
+        artistNumber: 5,
+      }),
+    ).toBe('2024.05.03');
   });
 });

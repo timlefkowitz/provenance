@@ -501,17 +501,19 @@ export async function getExhibitionWithDetails(
     .map((a) => {
       const meta =
         a.metadata && typeof a.metadata === 'object' ? (a.metadata as Record<string, unknown>) : {};
-      // Gallery checklist uploads store the price in metadata; artists who add or
-      // submit a work enter it as the artwork's value. Value is private unless the
-      // owner made it public, so only the exhibition's managers see a private one.
+      // The work's value is its price everywhere. Value is private unless the
+      // owner made it public, so only the exhibition's managers see a private
+      // one. Older checklist uploads kept the price in metadata instead.
       const artworkValue =
         typeof a.value === 'string' && a.value.trim() ? a.value.trim() : null;
-      const listPrice =
+      const legacyListPrice =
         typeof meta.exhibition_list_price === 'string' && meta.exhibition_list_price.trim()
           ? meta.exhibition_list_price.trim()
-          : artworkValue && (a.value_is_public === true || canSeeDraftListings)
-            ? artworkValue
-            : null;
+          : null;
+      const listPrice =
+        artworkValue && (a.value_is_public === true || canSeeDraftListings)
+          ? artworkValue
+          : legacyListPrice;
       const rawArtistName =
         typeof a.artist_name === 'string' && a.artist_name.trim() ? a.artist_name.trim() : null;
       const resolvedArtistName =

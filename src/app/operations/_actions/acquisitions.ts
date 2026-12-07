@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { getSupabaseServerClient } from '@kit/supabase/server-client';
 import { insertProvenanceEventForOperations } from '~/lib/operations/operations-provenance';
+import { syncAcquisitionToArtwork } from '~/lib/operations/sync-acquisition-to-artwork';
 import {
   notifyCounterpartyStatusActive,
   resolveCounterparty,
@@ -136,6 +137,12 @@ export async function createAcquisition(raw: z.infer<typeof createSchema>) {
     null,
     d.seller_name,
   );
+  await syncAcquisitionToArtwork(client, d.artwork_id, {
+    acquisition_type: d.acquisition_type,
+    acquisition_date: d.acquisition_date || null,
+    seller_name: d.seller_name,
+    accession_number: d.accession_number || null,
+  });
   if (row.status === 'accessioned') {
     const { data: cRow } = await client
       .from('acquisitions')
@@ -184,7 +191,7 @@ export async function updateAcquisition(raw: z.infer<typeof updateSchema>) {
   }
   const { data: prior, error: pErr } = await client
     .from('acquisitions')
-    .select('id, status, artwork_id, seller_name, seller_email, seller_user_id')
+    .select('id, status, artwork_id, seller_name, seller_email, seller_user_id, acquisition_type, acquisition_date, accession_number')
     .eq('id', id)
     .eq('account_id', user.id)
     .maybeSingle();
@@ -229,6 +236,12 @@ export async function updateAcquisition(raw: z.infer<typeof updateSchema>) {
   const newStatus = rest.status !== undefined ? rest.status : p0.status;
   const oldStatus = p0.status;
   if (artId) {
+    await syncAcquisitionToArtwork(client, artId, {
+      acquisition_type: rest.acquisition_type ?? p0.acquisition_type,
+      acquisition_date: rest.acquisition_date !== undefined ? rest.acquisition_date || null : p0.acquisition_date,
+      seller_name: rest.seller_name ?? p0.seller_name,
+      accession_number: rest.accession_number !== undefined ? rest.accession_number || null : p0.accession_number,
+    });
     const info = await applySeller(client, user.id, id, artId, newEmail, {
       seller_email: p0.seller_email ?? null,
       seller_user_id: p0.seller_user_id ?? null,

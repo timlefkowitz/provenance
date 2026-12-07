@@ -16,6 +16,9 @@ import {
   DEFAULT_LABEL_OPTIONS,
   LABEL_FONTS,
   LABEL_GEOMETRY,
+  LABEL_LINES,
+  labelLineFontCss,
+  labelLineStyle,
   LABEL_ROLLS,
   LABEL_TEXT_SIZES,
   labelStickerScale,
@@ -23,6 +26,7 @@ import {
   ROLL_LIMITS_IN,
   sanitizeLabelStyle,
   type LabelFontKey,
+  type LabelLineKey,
   type LabelQr,
   type LabelRollKey,
   type LabelTextSizeKey,
@@ -30,6 +34,7 @@ import {
 } from '../_helpers/exhibition-print-html';
 import { composeStyledQr, DEFAULT_QR_STYLE, readQrStyle, type QrStyleSettings } from '../_helpers/qr-style';
 import { QrStylePicker } from './qr-style-picker';
+import { LabelLineStylesEditor } from './label-line-styles-editor';
 import { ExtraLabelQrsEditor, readExtraQrs, resolveExtraQrs, type ExtraLabelQr } from './extra-label-qrs';
 import { getCollectionLinks } from '~/app/artworks/my/_actions/collection-links';
 import { getArtworkLinks } from '~/app/artworks/_actions/artwork-links';
@@ -37,7 +42,7 @@ import type { CollectionLink } from '~/lib/collection-links';
 
 export type WallLabelToggleKey = Exclude<
   keyof WallLabelOptions,
-  'size' | 'qrPosition' | 'layout' | 'font' | 'textSize' | 'paper' | 'rollSize' | 'rollWidthIn' | 'rollHeightIn' | 'rollPortrait'
+  'size' | 'qrPosition' | 'layout' | 'font' | 'textSize' | 'paper' | 'rollSize' | 'rollWidthIn' | 'rollHeightIn' | 'rollPortrait' | 'lineStyles'
 >;
 
 const FIELD_TOGGLES: Array<{
@@ -771,6 +776,20 @@ export function WallLabelsDialog({
           </div>
         </div>
 
+        <LabelLineStylesEditor
+          lines={visibleLines(options).map((key) => ({
+            key,
+            ...LABEL_LINES[key],
+            ...(key === 'artist' ? { boldWeight: 800 } : {}),
+            pt:
+              (options.paper !== 'roll' && options.size === 'large' ? LABEL_LINES[key].largePt : LABEL_LINES[key].pt) *
+              (LABEL_TEXT_SIZES[options.textSize] ?? LABEL_TEXT_SIZES.medium).scale,
+          }))}
+          styles={options.lineStyles}
+          onChange={(lineStyles) => setOptions((o) => ({ ...o, lineStyles }))}
+          note="Remembered on this device. Long labels may still print a little smaller to fit."
+        />
+
         <LabelSample options={options} />
 
         <DialogFooter>
@@ -817,10 +836,46 @@ function LabelSample({ options }: { options: WallLabelOptions }) {
           : {}),
       }}
     >
-      <div style={{ fontSize: px(10), fontWeight: 800, lineHeight: 1.25, marginBottom: 5 }}>Artist Name</div>
-      <div style={{ fontSize: px(9.5), fontStyle: 'italic', lineHeight: 1.3 }}>Untitled (Blue), 2024</div>
-      <div style={{ fontSize: px(9), lineHeight: 1.4 }}>Oil on canvas</div>
-      <div style={{ fontSize: px(9), lineHeight: 1.4 }}>24 × 36 in</div>
+      {visibleLines(options).map((key) => {
+        const d = LABEL_LINES[key];
+        const st = labelLineStyle(options, key);
+        const f = labelLineFontCss(key, st);
+        return (
+          <div
+            key={key}
+            style={{
+              fontSize: px((sticker || options.size !== 'large' ? d.pt : d.largePt) * st.size),
+              fontWeight: f.weight,
+              fontStyle: f.italic ? 'italic' : 'normal',
+              lineHeight: key === 'artist' ? 1.25 : 1.35,
+              marginBottom: key === 'artist' ? 5 : 0,
+              marginTop: key === 'creditLine' ? 3 : key === 'description' || key === 'artistBio' ? 6 : 0,
+            }}
+          >
+            {SAMPLE_TEXT[key]}
+          </div>
+        );
+      })}
     </div>
   );
+}
+
+const SAMPLE_TEXT: Record<LabelLineKey, string> = {
+  artist: 'Artist Name',
+  title: 'Untitled (Blue), 2024',
+  medium: 'Oil on canvas',
+  dimensions: '24 × 36 in',
+  edition: 'Edition 3/10',
+  price: '$12,000',
+  creditLine: 'Courtesy of the artist',
+  description: 'A short description of the work.',
+  artistBio: 'A line from the artist’s bio.',
+};
+
+/** The label lines that print with the current field choices, in label order. */
+function visibleLines(options: WallLabelOptions): LabelLineKey[] {
+  return (Object.keys(LABEL_LINES) as LabelLineKey[]).filter((key) => {
+    if (key === 'artist' || key === 'title') return true;
+    return options[key];
+  });
 }

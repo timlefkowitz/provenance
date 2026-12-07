@@ -46,7 +46,14 @@ import {
   getOptionalCertificateFor,
   isTeamProfileRole,
 } from '~/lib/user-roles';
-import { AccessionNumbersField, CatalogueFields, CertificateOptionField } from './catalogue-fields';
+import {
+  AccessionNumbersField,
+  AcquisitionFields,
+  CatalogueFields,
+  CertificateOptionField,
+  DEFAULT_RIGHTS_VALUES,
+  RightsFields,
+} from './catalogue-fields';
 import { getAccessionSettingsAction } from '~/app/artworks/_actions/accession-number';
 import { DEFAULT_ACCESSION_SETTINGS, type AccessionSettings } from '~/lib/accession-settings';
 
@@ -428,6 +435,13 @@ export function AddArtworkForm({
     creditLine: '',
     imageDimensions: '',
     imageDimensionsLabel: 'image',
+    // Acquisition (institution/gallery records)
+    acquisitionMethod: '',
+    acquisitionDate: '',
+    acquisitionSource: '',
+    acquisitionSourceIsPublic: false,
+    // Rights & reproduction (protective defaults)
+    ...DEFAULT_RIGHTS_VALUES,
     // Provenance record by default; opt in to a Certificate of Show / Authenticity
     withCertificate: false,
     // Sales & Inquiries
@@ -552,6 +566,9 @@ export function AddArtworkForm({
       cancelled = true;
     };
   }, [accessionProfileId]);
+
+  // Galleries and institutions number every work; artists and collectors may.
+  const accessionRequired = !selectedManagedArtist && isTeamProfileRole(userRole);
 
   // Certificate the poster may add to the provenance record (null: collectors always issue a COO).
   const optionalCertificate = selectedManagedArtist
@@ -752,6 +769,15 @@ export function AddArtworkForm({
       return;
     }
 
+    if (accessionRequired && imagePreviews.some((img) => !img.accessionNumber?.trim())) {
+      setError(
+        imagePreviews.length > 1
+          ? 'Please give every work an accession number (year acquired, artist # and piece #).'
+          : 'Please add the accession number (year acquired, artist # and piece #).',
+      );
+      return;
+    }
+
     // Validate profile selection if the gallery/institution mode has multiple profiles
     if (
       !selectedManagedArtist &&
@@ -857,6 +883,14 @@ export function AddArtworkForm({
           formDataToSend.append('imageDimensionsLabel', formData.imageDimensionsLabel);
           formDataToSend.append('classification', formData.classification);
           formDataToSend.append('creditLine', formData.creditLine);
+          formDataToSend.append('acquisitionMethod', formData.acquisitionMethod);
+          formDataToSend.append('acquisitionDate', formData.acquisitionDate);
+          formDataToSend.append('acquisitionSource', formData.acquisitionSource);
+          formDataToSend.append('acquisitionSourceIsPublic', String(formData.acquisitionSourceIsPublic));
+          formDataToSend.append('copyrightHolder', formData.copyrightHolder);
+          formDataToSend.append('copyrightYear', formData.copyrightYear);
+          formDataToSend.append('rightsStatus', formData.rightsStatus);
+          formDataToSend.append('aiTrainingOptOut', String(formData.aiTrainingOptOut));
           formDataToSend.append('withCertificate', String(optionalCertificate !== null && formData.withCertificate));
           formDataToSend.append('formerOwners', formData.formerOwners);
           formDataToSend.append('auctionHistory', formData.auctionHistory);
@@ -1565,6 +1599,27 @@ export function AddArtworkForm({
                 onChange={(patch) => setFormData((prev) => ({ ...prev, ...patch }))}
               />
 
+              {isTeamProfileRole(userRole) && !selectedManagedArtist && (
+                <AcquisitionFields
+                  acquisitionMethod={formData.acquisitionMethod}
+                  acquisitionDate={formData.acquisitionDate}
+                  acquisitionSource={formData.acquisitionSource}
+                  acquisitionSourceIsPublic={formData.acquisitionSourceIsPublic}
+                  creditLine={formData.creditLine}
+                  onChange={(patch) => setFormData((prev) => ({ ...prev, ...patch }))}
+                />
+              )}
+
+              <RightsFields
+                copyrightHolder={formData.copyrightHolder}
+                copyrightYear={formData.copyrightYear}
+                rightsStatus={formData.rightsStatus}
+                aiTrainingOptOut={formData.aiTrainingOptOut}
+                artistName={formData.artistName}
+                creationDate={formData.creationDate}
+                onChange={(patch) => setFormData((prev) => ({ ...prev, ...patch }))}
+              />
+
               <div className="space-y-2">
                 <Label htmlFor="formerOwners">Former Owners</Label>
                 <ArtworkTextTypeahead
@@ -1687,23 +1742,25 @@ export function AddArtworkForm({
         </AccordionItem>
       </Accordion>
 
-      {!selectedManagedArtist && isTeamProfileRole(userRole) && (
-        <AccessionNumbersField
-          items={imagePreviews.map((img) => ({
-            title: img.title,
-            accessionNumber: img.accessionNumber ?? '',
-          }))}
-          galleryProfileId={formData.galleryProfileId || null}
-          artistName={formData.artistPerson?.name ?? formData.artistName}
-          creationYear={formData.creationDate ? new Date(formData.creationDate).getFullYear() : null}
-          settings={accessionProfileId ? accessionSettings : DEFAULT_ACCESSION_SETTINGS}
-          onChange={(index, value) =>
-            setImagePreviews((prev) =>
-              prev.map((img, i) => (i === index ? { ...img, accessionNumber: value } : img)),
-            )
-          }
-        />
-      )}
+      <AccessionNumbersField
+        items={imagePreviews.map((img) => ({
+          title: img.title,
+          accessionNumber: img.accessionNumber ?? '',
+        }))}
+        galleryProfileId={selectedManagedArtist ? null : formData.galleryProfileId || null}
+        artistName={
+          selectedManagedArtist?.name ?? formData.artistPerson?.name ?? formData.artistName
+        }
+        creationYear={formData.creationDate ? new Date(formData.creationDate).getFullYear() : null}
+        acquiredYear={formData.acquisitionDate ? Number(formData.acquisitionDate.slice(0, 4)) : null}
+        settings={accessionProfileId ? accessionSettings : DEFAULT_ACCESSION_SETTINGS}
+        required={accessionRequired}
+        onChange={(index, value) =>
+          setImagePreviews((prev) =>
+            prev.map((img, i) => (i === index ? { ...img, accessionNumber: value } : img)),
+          )
+        }
+      />
 
       {!selectedManagedArtist && isTeamProfileRole(userRole) && (
         <div className="space-y-2">

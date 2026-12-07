@@ -1,6 +1,7 @@
 import { asUntyped } from '~/lib/supabase-untyped';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseServerClient } from '@kit/supabase/server-client';
+import { canManageExhibition } from '~/app/profiles/_actions/gallery-members';
 
 export async function GET(request: NextRequest) {
   try {
@@ -30,7 +31,10 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ owns: false });
     }
 
-    return NextResponse.json({ owns: exhibition.gallery_id === user.id });
+    // Team members of the hosting gallery count as owners for editing.
+    return NextResponse.json({
+      owns: await canManageExhibition(user.id, exhibition.gallery_id),
+    });
   } catch (error) {
     console.error('Error checking exhibition ownership:', error);
     return NextResponse.json({ owns: false }, { status: 500 });

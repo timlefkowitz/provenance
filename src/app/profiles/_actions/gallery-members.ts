@@ -44,7 +44,7 @@ export async function isGalleryMember(
     .select('id')
     .eq('gallery_profile_id', galleryProfileId)
     .eq('user_id', userId)
-    .single();
+    .maybeSingle();
 
   if (error || !data) {
     return false;
@@ -108,7 +108,9 @@ export async function canEditGalleryArtworks(
   if (artwork.gallery_profile_id) {
     return isGalleryMember(userId, artwork.gallery_profile_id);
   }
-  return false;
+  // No gallery tagged: any team member of the posting account's gallery /
+  // institution may edit (mirrors SQL is_gallery_member_for_artwork).
+  return canManageExhibition(userId, artwork.account_id);
 }
 
 /**

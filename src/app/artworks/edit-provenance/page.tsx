@@ -5,6 +5,8 @@ import { getUserExhibitions } from '~/app/artworks/add/_actions/get-user-exhibit
 import { getUserRole } from '~/lib/user-roles';
 import { readPerspective } from '~/lib/read-perspective';
 import { SpreadsheetEditForm } from './_components/spreadsheet-edit-form';
+import { exhibitionPriceFallback } from '~/lib/exhibition-sales/price-fallback';
+import { canEditGalleryArtworks } from '~/app/profiles/_actions/gallery-members';
 
 export const metadata = {
   title: 'Collection Management | Provenance',
@@ -61,26 +63,31 @@ export default async function MassEditProvenancePage({
   }
 
   // Fetch the selected artworks with all provenance fields
-  const { data: artworks, error } = await client
+  const { data: fetchedArtworks, error } = await client
     .from('artworks')
     .select(
-      `id, title, artist_name, description, creation_date, certificate_number, account_id,
-       medium, dimensions, former_owners, auction_history, exhibition_history,
+      `id, title, artist_name, description, creation_date, certificate_number, account_id, gallery_profile_id,
+       medium, dimensions, dimensions_source, former_owners, auction_history, exhibition_history,
        historic_context, celebrity_notes, is_public, value, value_is_public,
        edition, production_location, owned_by, owned_by_is_public, sold_by, sold_by_is_public,
-       image_url, created_at, is_sold, display_order, certificate_type, status, links`
+       image_url, created_at, is_sold, display_order, certificate_type, status, links, metadata`
     )
     .in('id', artworkIds)
-    .eq('account_id', user.id)
     .in('status', ['verified', 'draft']);
 
-  if (error || !artworks || artworks.length === 0) {
+  // Owner or a gallery / institution team member may edit.
+  const editable = await Promise.all(
+    (fetchedArtworks ?? []).map((a) => canEditGalleryArtworks(user.id, a)),
+  );
+  const artworks = (fetchedArtworks ?? []).filter((_, i) => editable[i]);
+
+  if (error || artworks.length === 0) {
     redirect('/artworks/my');
   }
 
   const { data: exhibitionLinks } = await client
     .from('exhibition_artworks')
-    .select('artwork_id, exhibition_id')
+    .select('artwork_id, exhibition_id, sale_price_cents')
     .in('artwork_id', artworkIds);
 
   const initialExhibitionIdByArtworkId: Record<string, string | null> = {};
@@ -92,6 +99,21 @@ export default async function MassEditProvenancePage({
     if (r.artwork_id && r.exhibition_id) {
       initialExhibitionIdByArtworkId[r.artwork_id] = r.exhibition_id;
     }
+  }
+
+  // A work with no Value of its own shows the price it was given in its show.
+  const salePriceCentsByArtworkId: Record<string, Array<number | null>> = {};
+  for (const row of exhibitionLinks || []) {
+    const r = row as { artwork_id: string; sale_price_cents?: number | null };
+    (salePriceCentsByArtworkId[r.artwork_id] ??= []).push(r.sale_price_cents ?? null);
+  }
+  const exhibitionPriceByArtworkId: Record<string, string | null> = {};
+  for (const a of artworks) {
+    if (a.value?.trim()) continue;
+    exhibitionPriceByArtworkId[a.id] = exhibitionPriceFallback({
+      metadata: a.metadata,
+      salePriceCents: salePriceCentsByArtworkId[a.id],
+    });
   }
 
   let linkableExhibitions = await getUserExhibitions(user.id, {
@@ -132,6 +154,7 @@ export default async function MassEditProvenancePage({
         artworks={artworks}
         linkableExhibitions={linkableExhibitions}
         initialExhibitionIdByArtworkId={initialExhibitionIdByArtworkId}
+        exhibitionPriceByArtworkId={exhibitionPriceByArtworkId}
         senderRole={senderRole}
         galleryProfiles={galleryProfiles}
       />

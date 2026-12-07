@@ -93,13 +93,18 @@ export async function suggestAccessionNumberAction(input: {
   series?: number | null;
   /** Numbers already filled in elsewhere in the same form. */
   reserved?: string[];
+  /** The year typed into the number's year field; overrides the institution's year rule. */
+  accessionYear?: number | null;
+  /** The artist number typed into the form, when the person chose one. */
+  artistNumber?: number | null;
 }): Promise<{ suggestion: string | null; error: string | null }> {
   const { rows, settings, error } = await loadAccessionHistory(input.galleryProfileId);
   if (error) return { suggestion: null, error };
   if (settings.scheme === 'none') {
     return { suggestion: null, error: 'Your institution uses its own numbers, so there is nothing to suggest.' };
   }
-  const year = accessionYear(settings, input.year);
+  const year =
+    input.accessionYear && input.accessionYear > 999 ? input.accessionYear : accessionYear(settings, input.year);
   const suggestion = suggestAccessionNumber({
     year,
     artistKey: accessionArtistKey(input.artistProfileId, input.artistName),
@@ -108,6 +113,7 @@ export async function suggestAccessionNumberAction(input: {
     reserved: input.reserved,
     continueAfter: settings.continueAfter || null,
     format: accessionFormatOf(settings),
+    artistNumber: input.artistNumber ?? null,
   });
   console.log('[Accession] suggested', { galleryProfileId: input.galleryProfileId, year, suggestion });
   return { suggestion, error: null };

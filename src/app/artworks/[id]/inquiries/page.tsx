@@ -88,7 +88,7 @@ export type Inquiry = {
   name: string;
   email: string;
   message: string | null;
-  inquiry_type: 'inquire' | 'purchase';
+  inquiry_type: 'inquire' | 'purchase' | 'reproduction';
   stripe_session_id: string | null;
   status: 'pending' | 'contacted' | 'sold' | 'closed';
   created_at: string;

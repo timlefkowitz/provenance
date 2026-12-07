@@ -29,8 +29,12 @@ import { containsObjectionableText, OBJECTIONABLE_TEXT_MESSAGE } from '~/lib/mod
 import { parsePersonValue } from '~/lib/people/parse-person-value';
 import { ownerIdColumns, resolveOwnerColumns } from '~/lib/people/resolve-owner';
 import { normalizeDimensionsInput } from '~/lib/dimensions';
+import { isDimensionsSource } from '~/lib/artwork-measure/suggest';
 import { normalizeAccessionNumber } from '~/lib/accession-number';
+import { readAcquisitionMethod } from '~/lib/acquisition';
+import { readCopyrightYear, readRightsStatus } from '~/lib/rights';
 import { signArtworkCertificate } from '~/lib/signatures';
+import { canManageExhibition } from '~/app/profiles/_actions/gallery-members';
 
 export async function createArtworksBatch(formData: FormData, userId: string) {
   try {
@@ -61,6 +65,8 @@ export async function createArtworksBatch(formData: FormData, userId: string) {
     const posterRoleRaw = (formData.get('posterRole') as string | null) ?? null;
 
     const dimensions = normalizeDimensionsInput(formData.get('dimensions') as string | null);
+    const dimensionsSourceRaw = formData.get('dimensionsSource');
+    const dimensionsSource = dimensions && isDimensionsSource(dimensionsSourceRaw) ? dimensionsSourceRaw : null;
     const formerOwners = formData.get('formerOwners') as string || '';
     const auctionHistory = formData.get('auctionHistory') as string || '';
     const exhibitionHistory = formData.get('exhibitionHistory') as string || '';
@@ -82,6 +88,16 @@ export async function createArtworksBatch(formData: FormData, userId: string) {
     const imageDimensions = normalizeDimensionsInput(formData.get('imageDimensions') as string | null);
     const imageDimensionsLabel = ((formData.get('imageDimensionsLabel') as string) || '').trim() || null;
     const accessionNumbers = formData.getAll('accessionNumbers') as string[]; // one per image, may be empty
+    const acquisitionMethod = readAcquisitionMethod(formData.get('acquisitionMethod'));
+    const acquisitionDateRaw = ((formData.get('acquisitionDate') as string) || '').trim();
+    const acquisitionDate = /^\d{4}-\d{2}-\d{2}$/.test(acquisitionDateRaw) ? acquisitionDateRaw : null;
+    const acquisitionSource = ((formData.get('acquisitionSource') as string) || '').trim().slice(0, 500) || null;
+    const acquisitionSourceIsPublic = formData.get('acquisitionSourceIsPublic') === 'true';
+    const copyrightHolder = ((formData.get('copyrightHolder') as string) || '').trim().slice(0, 300) || null;
+    const copyrightYear = readCopyrightYear(formData.get('copyrightYear'));
+    const rightsStatus = readRightsStatus(formData.get('rightsStatus'));
+    // Opted out unless the form explicitly allows AI training.
+    const aiTrainingOptOut = formData.get('aiTrainingOptOut') !== 'false';
     const sourceCoaCertificateNumber = (formData.get('sourceCoaCertificateNumber') as string)?.trim() || '';
 
     // Sales & Inquiries fields
@@ -264,7 +280,10 @@ export async function createArtworksBatch(formData: FormData, userId: string) {
         .select('gallery_id, gallery_profile_id')
         .eq('id', exhibitionId)
         .maybeSingle();
-      if (showRow?.gallery_id === userId && showRow.gallery_profile_id) {
+      if (
+        showRow?.gallery_profile_id &&
+        (await canManageExhibition(userId, showRow.gallery_id as string))
+      ) {
         galleryProfileId = showRow.gallery_profile_id as string;
       }
     }
@@ -402,6 +421,8 @@ export async function createArtworksBatch(formData: FormData, userId: string) {
           metadata: locationData ? { certificate_location: locationData } : {},
           // Provenance fields (filled during initial create)
           dimensions: dimensions || null,
+          // Only written when set, so inserts still work before the column's migration lands.
+          ...(dimensionsSource ? { dimensions_source: dimensionsSource } : {}),
           former_owners: formerOwners || null,
           auction_history: auctionHistory || null,
           exhibition_history: exhibitionHistory || null,
@@ -420,10 +441,23 @@ export async function createArtworksBatch(formData: FormData, userId: string) {
           credit_line: creditLine,
           image_dimensions: imageDimensions || null,
           image_dimensions_label: imageDimensions ? imageDimensionsLabel || 'image' : null,
-          accession_number: posterRequiresArtistClaim(effectiveRole)
-            ? normalizeAccessionNumber(accessionNumbers[i])
-            : null,
+          // Every poster may number their works; galleries and institutions must (checked in the form).
+          accession_number: normalizeAccessionNumber(accessionNumbers[i]),
           certificate_issued_at: certificateType === CERTIFICATE_TYPES.RECORD ? null : new Date().toISOString(),
+          // Acquisition details are recorded by the institution/gallery holding the work.
+          ...(posterRequiresArtistClaim(effectiveRole)
+            ? {
+                acquisition_method: acquisitionMethod,
+                acquisition_date: acquisitionDate,
+                acquisition_source: acquisitionSource,
+                acquisition_source_is_public: acquisitionSourceIsPublic,
+              }
+            : {}),
+          // Rights: only non-default values are written; the column defaults protect the artist.
+          ...(copyrightHolder ? { copyright_holder: copyrightHolder } : {}),
+          ...(copyrightYear ? { copyright_year: copyrightYear } : {}),
+          ...(rightsStatus && rightsStatus !== 'in_copyright' ? { rights_status: rightsStatus } : {}),
+          ...(aiTrainingOptOut ? {} : { ai_training_opt_out: false }),
         };
 
         // Try to include is_public, but handle case where migration hasn't been run yet
@@ -669,14 +703,14 @@ export async function createArtworksBatch(formData: FormData, userId: string) {
           // Link artwork to exhibition if provided
           if (exhibitionId && artwork.id) {
             try {
-              // Verify user owns this exhibition
+              // Owner or a gallery team member of the show's host
               const { data: exhibition } = await asUntyped(client)
                 .from('exhibitions')
                 .select('gallery_id')
                 .eq('id', exhibitionId)
                 .single();
 
-              if (exhibition && exhibition.gallery_id === userId) {
+              if (exhibition && (await canManageExhibition(userId, exhibition.gallery_id))) {
                 // Add artwork to exhibition
                 const { error: exhibitionInsertError } = await asUntyped(client)
                   .from('exhibition_artworks')

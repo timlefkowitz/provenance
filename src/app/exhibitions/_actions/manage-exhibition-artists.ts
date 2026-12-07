@@ -3,6 +3,7 @@
 import { asUntyped } from '~/lib/supabase-untyped';
 import { getSupabaseServerClient } from '@kit/supabase/server-client';
 import { revalidatePath } from 'next/cache';
+import { canManageExhibition } from '~/app/profiles/_actions/gallery-members';
 
 export async function addArtistToExhibition(exhibitionId: string, artistAccountId: string) {
   const client = getSupabaseServerClient();
@@ -12,14 +13,14 @@ export async function addArtistToExhibition(exhibitionId: string, artistAccountI
     throw new Error('Unauthorized');
   }
 
-  // Verify user owns this exhibition
+  // Owner or any gallery team member
   const { data: exhibition } = await asUntyped(client)
     .from('exhibitions')
     .select('gallery_id')
     .eq('id', exhibitionId)
     .single();
 
-  if (!exhibition || exhibition.gallery_id !== user.id) {
+  if (!exhibition || !(await canManageExhibition(user.id, exhibition.gallery_id))) {
     throw new Error('Exhibition not found or access denied');
   }
 
@@ -53,14 +54,14 @@ export async function removeArtistFromExhibition(exhibitionId: string, artistAcc
     throw new Error('Unauthorized');
   }
 
-  // Verify user owns this exhibition
+  // Owner or any gallery team member
   const { data: exhibition } = await asUntyped(client)
     .from('exhibitions')
     .select('gallery_id')
     .eq('id', exhibitionId)
     .single();
 
-  if (!exhibition || exhibition.gallery_id !== user.id) {
+  if (!exhibition || !(await canManageExhibition(user.id, exhibition.gallery_id))) {
     throw new Error('Exhibition not found or access denied');
   }
 

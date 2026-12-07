@@ -20,6 +20,10 @@ import {
   getExhibitionPosterContext,
 } from './gallery-posting-context';
 import { isEligibleForShowCertificate } from '../_helpers/gallery-posting-helpers';
+import {
+  canEditGalleryArtworks,
+  canManageExhibition,
+} from '~/app/profiles/_actions/gallery-members';
 
 /**
  * Credits the artist on the show and, while the certificate still needs their
@@ -103,10 +107,13 @@ export async function publishExhibitionListing(params: {
     .eq('id', exhibitionId)
     .maybeSingle();
 
-  if (exErr || !exhibition || exhibition.gallery_id !== user.id) {
+  if (exErr || !exhibition || !(await canManageExhibition(user.id, exhibition.gallery_id))) {
     console.error('[Exhibitions] publishExhibitionListing: exhibition access denied', exErr);
     return { success: false, error: 'Exhibition not found or access denied.' };
   }
+
+  // Team members publish on behalf of the gallery hosting the show.
+  const ownerAccountId = exhibition.gallery_id as string;
 
   const { data: link, error: linkErr } = await asUntyped(client)
     .from('exhibition_artworks')
@@ -133,8 +140,8 @@ export async function publishExhibitionListing(params: {
     return { success: false, error: 'Artwork not found.' };
   }
 
-  if (artwork.account_id !== user.id) {
-    return { success: false, error: 'You can only publish listings you created.' };
+  if (!(await canEditGalleryArtworks(user.id, artwork))) {
+    return { success: false, error: 'You can only publish listings from your gallery.' };
   }
 
   if (artwork.status !== 'draft') {
@@ -151,7 +158,7 @@ export async function publishExhibitionListing(params: {
     return { success: false, error: 'Add a photo before publishing.' };
   }
 
-  const posterContext = await getExhibitionPosterContext(user.id);
+  const posterContext = await getExhibitionPosterContext(ownerAccountId);
   if (
     posterContext.userRole !== USER_ROLES.GALLERY &&
     posterContext.userRole !== USER_ROLES.INSTITUTION
@@ -200,7 +207,7 @@ export async function publishExhibitionListing(params: {
     if (artistNameRaw) {
       const ensured = await ensureArtistProfileForCertificate({
         artistName: artistNameRaw,
-        posterAccountId: user.id,
+        posterAccountId: ownerAccountId,
         medium: '',
         posterRole: posterContext.userRole,
       });
@@ -229,7 +236,6 @@ export async function publishExhibitionListing(params: {
     .from('artworks')
     .update(updatePayload)
     .eq('id', artworkId)
-    .eq('account_id', user.id)
     .eq('status', 'draft');
 
   if (upErr) {
@@ -239,13 +245,13 @@ export async function publishExhibitionListing(params: {
 
   console.log('[Exhibitions] publishExhibitionListing success', { artworkId });
 
-  if (artistAccountId && artistAccountId !== user.id) {
+  if (artistAccountId && artistAccountId !== ownerAccountId) {
     await notifyCreditedArtist({
       exhibitionId,
       artworkId,
       title,
       artistAccountId,
-      galleryAccountId: user.id,
+      galleryAccountId: ownerAccountId,
       certificateNumber,
       artistName: artistNameRaw,
       requestClaim: certificateStatus === 'pending_artist_claim',

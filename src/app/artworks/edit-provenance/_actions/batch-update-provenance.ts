@@ -21,6 +21,10 @@ export async function batchUpdateProvenance(
     classification?: string;
     creditLine?: string;
     accessionNumber?: string;
+    acquisitionMethod?: string;
+    acquisitionDate?: string;
+    acquisitionSource?: string;
+    acquisitionSourceIsPublic?: boolean;
     formerOwners?: string;
     auctionHistory?: string;
     exhibitionHistory?: string;

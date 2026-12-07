@@ -27,7 +27,10 @@ import { resolveArtist } from '~/lib/people/resolve-artist';
 import { resolveOwnerColumns } from '~/lib/people/resolve-owner';
 import type { PersonValue } from '~/lib/people/types';
 import { normalizeDimensionsInput } from '~/lib/dimensions';
+import { isDimensionsSource, type DimensionsSource } from '~/lib/artwork-measure/suggest';
 import { normalizeAccessionNumber } from '~/lib/accession-number';
+import { readAcquisitionMethod } from '~/lib/acquisition';
+import { readCopyrightYear, readRightsStatus } from '~/lib/rights';
 
 export async function updateProvenance(
   artworkId: string,
@@ -45,11 +48,22 @@ export async function updateProvenance(
     medium?: string;
     creationDate?: string;
     dimensions?: string;
+    /** How `dimensions` was obtained (typed, measured, scaled from a reference, estimated). */
+    dimensionsSource?: DimensionsSource | null;
     imageDimensions?: string;
     imageDimensionsLabel?: string;
     classification?: string;
     creditLine?: string;
     accessionNumber?: string;
+    acquisitionMethod?: string;
+    acquisitionDate?: string;
+    acquisitionSource?: string;
+    acquisitionSourceIsPublic?: boolean;
+    /** Rights & reproduction: blank holder = the artist, blank year = creation year. */
+    copyrightHolder?: string;
+    copyrightYear?: string;
+    rightsStatus?: string;
+    aiTrainingOptOut?: boolean;
     formerOwners?: string;
     auctionHistory?: string;
     exhibitionHistory?: string;
@@ -126,6 +140,14 @@ export async function updateProvenance(
         classification,
         credit_line,
         accession_number,
+        acquisition_method,
+        acquisition_date,
+        acquisition_source,
+        acquisition_source_is_public,
+        copyright_holder,
+        copyright_year,
+        rights_status,
+        ai_training_opt_out,
         former_owners,
         auction_history,
         exhibition_history,
@@ -189,6 +211,14 @@ export async function updateProvenance(
       classification: 'classification',
       creditLine: 'credit_line',
       accessionNumber: 'accession_number',
+      acquisitionMethod: 'acquisition_method',
+      acquisitionDate: 'acquisition_date',
+      acquisitionSource: 'acquisition_source',
+      acquisitionSourceIsPublic: 'acquisition_source_is_public',
+      copyrightHolder: 'copyright_holder',
+      copyrightYear: 'copyright_year',
+      rightsStatus: 'rights_status',
+      aiTrainingOptOut: 'ai_training_opt_out',
       formerOwners: 'former_owners',
       auctionHistory: 'auction_history',
       exhibitionHistory: 'exhibition_history',
@@ -260,6 +290,14 @@ export async function updateProvenance(
     }
     if (provenance.dimensions !== undefined) {
       updateData.dimensions = normalizeDimensionsInput(provenance.dimensions) || null;
+      if (provenance.dimensionsSource !== undefined) {
+        updateData.dimensions_source = updateData.dimensions && isDimensionsSource(provenance.dimensionsSource)
+          ? provenance.dimensionsSource
+          : null;
+      } else if ((updateData.dimensions ?? null) !== (normalizeDimensionsInput(artwork.dimensions ?? '') || null)) {
+        // A person typed new dimensions: they are no longer a photo guess.
+        updateData.dimensions_source = updateData.dimensions ? 'manual' : null;
+      }
     }
     if (provenance.imageDimensions !== undefined) {
       updateData.image_dimensions = normalizeDimensionsInput(provenance.imageDimensions) || null;
@@ -275,6 +313,31 @@ export async function updateProvenance(
     }
     if (provenance.accessionNumber !== undefined) {
       updateData.accession_number = normalizeAccessionNumber(provenance.accessionNumber);
+    }
+    if (provenance.acquisitionMethod !== undefined) {
+      updateData.acquisition_method = readAcquisitionMethod(provenance.acquisitionMethod);
+    }
+    if (provenance.acquisitionDate !== undefined) {
+      const d = provenance.acquisitionDate?.trim() ?? '';
+      updateData.acquisition_date = /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null;
+    }
+    if (provenance.acquisitionSource !== undefined) {
+      updateData.acquisition_source = provenance.acquisitionSource?.trim().slice(0, 500) || null;
+    }
+    if (provenance.acquisitionSourceIsPublic !== undefined) {
+      updateData.acquisition_source_is_public = provenance.acquisitionSourceIsPublic;
+    }
+    if (provenance.copyrightHolder !== undefined) {
+      updateData.copyright_holder = provenance.copyrightHolder?.trim().slice(0, 300) || null;
+    }
+    if (provenance.copyrightYear !== undefined) {
+      updateData.copyright_year = readCopyrightYear(provenance.copyrightYear);
+    }
+    if (provenance.rightsStatus !== undefined) {
+      updateData.rights_status = readRightsStatus(provenance.rightsStatus);
+    }
+    if (provenance.aiTrainingOptOut !== undefined) {
+      updateData.ai_training_opt_out = provenance.aiTrainingOptOut;
     }
     if (provenance.formerOwners !== undefined) {
       updateData.former_owners = provenance.formerOwners || null;

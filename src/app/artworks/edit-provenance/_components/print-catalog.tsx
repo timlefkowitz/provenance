@@ -3,6 +3,7 @@
 import { Button } from '@kit/ui/button';
 import { BookOpen, List } from 'lucide-react';
 import { formatDimensions, imageDimensionsHeading } from '~/lib/dimensions';
+import { formatAcquisition } from '~/lib/acquisition';
 
 type ArtworkForCatalog = {
   id: string;
@@ -22,6 +23,10 @@ type ArtworkForCatalog = {
   classification?: string | null;
   credit_line?: string | null;
   accession_number?: string | null;
+  acquisition_method?: string | null;
+  acquisition_date?: string | null;
+  acquisition_source?: string | null;
+  acquisition_source_is_public?: boolean | null;
   image_dimensions?: string | null;
   image_dimensions_label?: string | null;
   value: string | null;
@@ -114,6 +119,14 @@ function buildCatalogHtml(
       const description = escapeHtml(merge(form?.description, artwork.description));
       const creditLine = escapeHtml(artwork.credit_line?.trim() || merge(form?.owned_by, artwork.owned_by));
       const accession = escapeHtml(artwork.accession_number?.trim() || '');
+      const acquisition = escapeHtml(
+        formatAcquisition({
+          method: artwork.acquisition_method,
+          date: artwork.acquisition_date,
+          source: artwork.acquisition_source,
+          sourceIsPublic: artwork.acquisition_source_is_public,
+        }),
+      );
       const classification = escapeHtml(artwork.classification?.trim() || '');
       const imageDims = escapeHtml(formatDimensions(artwork.image_dimensions));
 
@@ -138,6 +151,7 @@ function buildCatalogHtml(
           `<span class="plate-field-label">${artwork.credit_line?.trim() ? 'Credit Line' : 'Collection'}</span>${creditLine}`,
         );
       }
+      if (acquisition) metaFields.push(`<span class="plate-field-label">Acquisition</span>${acquisition}`);
       if (accession) metaFields.push(`<span class="plate-field-label">Accession Number</span>${accession}`);
 
       const imageHtml = artwork.image_url

@@ -10,6 +10,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { captureCrmContacts } from '~/lib/crm/capture-contact';
 import { getExhibitionTeamUserIds, getOpenShowsForArtwork } from '~/lib/exhibitions/exhibition-team';
 import { createNotification } from '~/lib/notifications';
+import { acceptsReproductionRequests, formatReproductionRequest } from '~/lib/rights';
 
 export type SubmitArtworkInquiryInput = {
   artworkId: string;
@@ -17,6 +18,14 @@ export type SubmitArtworkInquiryInput = {
   name: string;
   email: string;
   message?: string;
+  /** 'reproduction' asks the holder for permission to reproduce the work. */
+  kind?: 'inquire' | 'reproduction';
+  reproduction?: {
+    use?: string;
+    organization?: string;
+    quantity?: string;
+    timeframe?: string;
+  };
 };
 
 export type SubmitArtworkInquiryResult =
@@ -34,7 +43,10 @@ export async function submitArtworkInquiry(
   try {
     const name = input.name?.trim();
     const email = input.email?.trim().toLowerCase();
-    const message = input.message?.trim() || null;
+    const isReproduction = input.kind === 'reproduction';
+    const message = isReproduction
+      ? formatReproductionRequest({ ...input.reproduction, message: input.message }) || null
+      : input.message?.trim() || null;
 
     if (!name) {
       return { success: false, error: 'Name is required' };
@@ -59,13 +71,19 @@ export async function submitArtworkInquiry(
     // not decide who receives the inquiry.
     const { data: artwork } = await asUntyped(admin)
       .from('artworks')
-      .select('id, account_id, title')
+      .select('id, account_id, title, rights_status')
       .eq('id', input.artworkId)
       .maybeSingle();
 
     if (!artwork?.account_id) {
       console.warn('[ArtworkInquiry] Artwork not found', { artworkId: input.artworkId });
       return { success: false, error: 'This artwork is no longer available.' };
+    }
+    if (isReproduction && !acceptsReproductionRequests(artwork.rights_status as string | null)) {
+      return { success: false, error: 'This work is in the public domain; no permission is needed.' };
+    }
+    if (isReproduction && !input.reproduction?.use) {
+      return { success: false, error: 'Tell the holder how you want to use the image.' };
     }
     const ownerAccountId = artwork.account_id as string;
     const artworkTitle = (artwork.title as string | null) || 'Untitled';
@@ -78,7 +96,7 @@ export async function submitArtworkInquiry(
         name,
         email,
         message,
-        inquiry_type: 'inquire',
+        inquiry_type: isReproduction ? 'reproduction' : 'inquire',
         status: 'pending',
       });
 
@@ -96,7 +114,7 @@ export async function submitArtworkInquiry(
             name,
             email,
             notes: message ?? undefined,
-            source: 'site_inquiry',
+            source: isReproduction ? 'reproduction_request' : 'site_inquiry',
             artworkId: input.artworkId,
           },
         ],
@@ -115,6 +133,7 @@ export async function submitArtworkInquiry(
         artworkTitle,
         ownerAccountId,
         name,
+        isReproduction,
       });
     } catch (notifyErr) {
       console.error('[ArtworkInquiry] notify failed (non-fatal)', notifyErr);
@@ -132,14 +151,18 @@ export async function submitArtworkInquiry(
 
 async function notifyInquiryRecipients(
   admin: SupabaseClient,
-  args: { artworkId: string; artworkTitle: string; ownerAccountId: string; name: string },
+  args: { artworkId: string; artworkTitle: string; ownerAccountId: string; name: string; isReproduction?: boolean },
 ) {
+  const title = args.isReproduction
+    ? `Reproduction request: ${args.artworkTitle}`
+    : `New inquiry: ${args.artworkTitle}`;
+  const asked = args.isReproduction ? 'asked to reproduce this piece' : 'asked about this piece';
   const sends: Promise<unknown>[] = [
     createNotification({
       userId: args.ownerAccountId,
       type: 'artwork_inquiry',
-      title: `New inquiry: ${args.artworkTitle}`,
-      message: `${args.name} asked about this piece.`,
+      title,
+      message: `${args.name} ${asked}.`,
       artworkId: args.artworkId,
     }),
   ];
@@ -153,8 +176,8 @@ async function notifyInquiryRecipients(
         createNotification({
           userId,
           type: 'artwork_inquiry',
-          title: `New inquiry: ${args.artworkTitle}`,
-          message: `${args.name} asked about this piece from ${show.title}.`,
+          title,
+          message: `${args.name} ${asked} from ${show.title}.`,
           artworkId: args.artworkId,
           metadata: { exhibition_id: show.id },
         }),

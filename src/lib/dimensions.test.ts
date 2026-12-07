@@ -54,6 +54,11 @@ describe('formatDimensions', () => {
     expect(formatDimensions('30 x 40 in (76 x 101 cm)')).toBe('30 × 40 in (76.2 × 101.6 cm)');
     expect(formatDimensions('30 x 40 in / 76 x 101 cm')).toBe('30 × 40 in (76.2 × 101.6 cm)');
   });
+  it('can add feet as a third unit', () => {
+    expect(formatDimensions('30 x 40 in', { feet: true })).toBe('30 × 40 in (76.2 × 101.6 cm; 2.5 × 3.33 ft)');
+    expect(formatDimensions('120 × 90 cm', { feet: true })).toBe('120 × 90 cm (47 1/4 × 35 3/8 in; 3.94 × 2.95 ft)');
+    expect(formatDimensions('24 x 36 in, framed', { feet: true, both: false })).toBe('24 × 36 in (2 × 3 ft), framed');
+  });
   it('keeps notes after both units', () => {
     expect(formatDimensions('24 x 36 in, framed')).toBe('24 × 36 in (60.96 × 91.44 cm), framed');
   });

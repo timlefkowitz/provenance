@@ -8,6 +8,7 @@ import { CERTIFICATE_TYPES, USER_ROLES, getUserRole } from '~/lib/user-roles';
 import { sendArtistCoaInviteEmail } from '~/lib/certificate-claims/send-certificate-invite-email';
 import { logger } from '~/lib/logger';
 import { captureCrmContacts } from '~/lib/crm/capture-contact';
+import { canEditGalleryArtworks } from '~/app/profiles/_actions/gallery-members';
 
 const INVITE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 
@@ -34,7 +35,7 @@ export async function sendArtistClaimInvite(
 
     const { data: artwork, error: artworkError } = await asUntyped(client)
       .from('artworks')
-      .select('id, account_id, title, artist_name, certificate_type, certificate_status')
+      .select('id, account_id, gallery_profile_id, title, artist_name, certificate_type, certificate_status')
       .eq('id', artworkId)
       .single();
 
@@ -43,8 +44,8 @@ export async function sendArtistClaimInvite(
       return { success: false, error: 'Certificate not found' };
     }
 
-    if (artwork.account_id !== user.id) {
-      return { success: false, error: 'Only the certificate owner can send this invite' };
+    if (!(await canEditGalleryArtworks(user.id, artwork))) {
+      return { success: false, error: 'Only the certificate owner or their team can send this invite' };
     }
 
     // Primary path: use the stored certificate_type.

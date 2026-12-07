@@ -29,6 +29,7 @@ import { getBlockedUserIds, isOwnedByBlocked } from '~/lib/moderation/blocks';
 import { BlockedContentNotice, ContentSafetyMenu } from '~/components/moderation/content-safety-menu';
 import { CertificateViewRecorder } from './_components/certificate-view-recorder';
 import { formatNumber, parseDimensions } from '~/lib/dimensions';
+import { aiTrainingRobots } from '~/lib/rights';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,7 +44,7 @@ export async function generateMetadata({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- artworks table not fully typed on client
   const { data: artwork } = await asUntyped(client)
     .from('artworks')
-    .select('title, artist_name, image_url, status, certificate_type')
+    .select('title, artist_name, image_url, status, certificate_type, ai_training_opt_out')
     .eq('id', id)
     .single();
 
@@ -80,6 +81,10 @@ export async function generateMetadata({
       description,
       images: images.map((i) => i.url),
     },
+    // Asks crawlers not to train AI on this page or its images (opt-out by default).
+    ...(aiTrainingRobots(artwork?.ai_training_opt_out as boolean | null | undefined)
+      ? { other: { robots: aiTrainingRobots(artwork?.ai_training_opt_out as boolean | null | undefined)! } }
+      : {}),
   };
 }
 
@@ -120,9 +125,18 @@ export default async function CertificatePage({
         creation_date,
         medium,
         dimensions,
+        dimensions_source,
         classification,
         credit_line,
         accession_number,
+        acquisition_method,
+        acquisition_date,
+        acquisition_source,
+        acquisition_source_is_public,
+        copyright_holder,
+        copyright_year,
+        rights_status,
+        ai_training_opt_out,
         image_dimensions,
         image_dimensions_label,
         signature_path,
@@ -161,10 +175,22 @@ export default async function CertificatePage({
         provenance_history
       `)
       .eq('id', id)
-      .or(`account_id.eq.${user.id},status.eq.verified`)
       .single();
-    
-    artwork = data;
+
+    // Non-verified works (drafts) are visible to their owner and the
+    // gallery / institution team; everyone else only sees verified ones.
+    if (
+      data &&
+      data.status !== 'verified' &&
+      !(await canEditGalleryArtworks(user.id, {
+        account_id: data.account_id,
+        gallery_profile_id: data.gallery_profile_id ?? undefined,
+      }))
+    ) {
+      artwork = null;
+    } else {
+      artwork = data;
+    }
     error = err;
   } else {
     // Anonymous users can only see verified artworks
@@ -181,9 +207,18 @@ export default async function CertificatePage({
         creation_date,
         medium,
         dimensions,
+        dimensions_source,
         classification,
         credit_line,
         accession_number,
+        acquisition_method,
+        acquisition_date,
+        acquisition_source,
+        acquisition_source_is_public,
+        copyright_holder,
+        copyright_year,
+        rights_status,
+        ai_training_opt_out,
         image_dimensions,
         image_dimensions_label,
         signature_path,

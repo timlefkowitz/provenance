@@ -41,6 +41,8 @@ interface DimensionsInputProps {
   'aria-label'?: string;
   /** Hide the "Shows as …" line, for tight layouts like table rows. */
   compact?: boolean;
+  /** Add feet to the preview, e.g. for sizes read from a photo. */
+  showFeet?: boolean;
 }
 
 /**
@@ -55,6 +57,7 @@ export function DimensionsInput({
   className,
   inputClassName,
   compact,
+  showFeet,
   ...rest
 }: DimensionsInputProps) {
   const initial = splitDimensionsForEditing(value);
@@ -108,7 +111,7 @@ export function DimensionsInput({
     if (tidy.unit && tidy.text !== text) setText(tidy.text);
   };
 
-  const preview = text.trim() ? formatDimensions(applyDimensionUnit(text, unit)) : '';
+  const preview = text.trim() ? formatDimensions(applyDimensionUnit(text, unit), { feet: showFeet }) : '';
   const readable = Boolean(parseDimensions(applyDimensionUnit(text, unit)));
 
   return (

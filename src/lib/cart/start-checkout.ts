@@ -5,6 +5,7 @@ import Stripe from 'stripe';
 import type { UntypedSupabaseClient } from '~/lib/supabase-untyped';
 
 import type { ResolvedCartItem } from './resolve-cart';
+import { OWNERSHIP_NOT_COPYRIGHT_CLAUSE } from '~/lib/rights';
 
 const CHECKOUT_HOLD_MINUTES = 30;
 
@@ -134,6 +135,8 @@ export async function startCheckout(
         ...(user?.email ? { customer_email: user.email } : {}),
         shipping_address_collection: { allowed_countries: ['US', 'CA', 'GB', 'MX'] },
         phone_number_collection: { enabled: true },
+        // Buyers often assume owning a work lets them reproduce it.
+        custom_text: { submit: { message: OWNERSHIP_NOT_COPYRIGHT_CLAUSE } },
         payment_intent_data: {
           transfer_group: `order:${orderId}`,
           metadata: { order_id: orderId },

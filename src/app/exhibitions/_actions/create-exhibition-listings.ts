@@ -17,6 +17,7 @@ import { isEligibleForShowCertificate } from '../_helpers/gallery-posting-helper
 import { captureCrmContacts } from '~/lib/crm/capture-contact';
 import { scheduleExhibitionArtworkFingerprints } from '~/lib/image-fingerprint/schedule';
 import { normalizeDimensionsInput } from '~/lib/dimensions';
+import { canManageExhibition } from '~/app/profiles/_actions/gallery-members';
 
 /** Client sends `items` JSON; optional `image_<key>` files in the same FormData. */
 export type QuickExhibitionListingInput = {
@@ -73,10 +74,15 @@ export async function createQuickExhibitionListings(
     .eq('id', exhibitionId)
     .maybeSingle();
 
-  if (exErr || !exhibition || exhibition.gallery_id !== user.id) {
+  if (exErr || !exhibition || !(await canManageExhibition(user.id, exhibition.gallery_id))) {
     console.error('[Exhibitions] createQuickExhibitionListings: exhibition access denied', exErr);
     return { success: false, error: 'Exhibition not found or access denied.' };
   }
+
+  // Works added to a show belong to the gallery that hosts it, whichever team
+  // member types them in (created_by still records who did).
+  const ownerAccountId = exhibition.gallery_id as string;
+  const postingForGallery = ownerAccountId !== user.id;
 
   const cleaned = items
     .map((i) => ({
@@ -92,7 +98,9 @@ export async function createQuickExhibitionListings(
     return { success: false, error: 'Add at least one artwork with a title.' };
   }
 
-  const { data: accountRow } = await client.from('accounts').select('id').eq('id', user.id).maybeSingle();
+  const { data: accountRow } = postingForGallery
+    ? { data: { id: ownerAccountId } }
+    : await client.from('accounts').select('id').eq('id', user.id).maybeSingle();
   if (!accountRow) {
     const { error: acErr } = await client.from('accounts').insert({
       id: user.id,
@@ -105,7 +113,7 @@ export async function createQuickExhibitionListings(
     }
   }
 
-  const posterContext = await getExhibitionPosterContext(user.id);
+  const posterContext = await getExhibitionPosterContext(ownerAccountId);
   // Credit the profile that hosts the show; fall back to the poster's active profile.
   const preferredProfileId =
     (exhibition.gallery_profile_id as string | null) || posterContext.galleryProfileId;
@@ -126,7 +134,6 @@ export async function createQuickExhibitionListings(
 
   for (const row of cleaned) {
     const metadata: Record<string, unknown> = {};
-    if (row.price) metadata.exhibition_list_price = row.price;
 
     let imageUrl: string | null = null;
     const fileKey = row.key ? `image_${row.key}` : null;
@@ -145,7 +152,7 @@ export async function createQuickExhibitionListings(
     if (row.artistName && posterContext.userRole) {
       const ensured = await ensureArtistProfileForCertificate({
         artistName: row.artistName,
-        posterAccountId: user.id,
+        posterAccountId: ownerAccountId,
         medium: '',
         posterRole: posterContext.userRole,
       });
@@ -154,7 +161,7 @@ export async function createQuickExhibitionListings(
     }
 
     const insertPayload: Record<string, unknown> = {
-      account_id: user.id,
+      account_id: ownerAccountId,
       title: row.title,
       dimensions: row.dimensions,
       description: null,
@@ -165,6 +172,9 @@ export async function createQuickExhibitionListings(
       artist_profile_id: artistProfileId,
       certificate_type: certificateType,
       metadata: Object.keys(metadata).length ? metadata : {},
+      // The checklist price is the work's value everywhere in the app; it was
+      // listed publicly in the show, so it stays public.
+      ...(row.price ? { value: row.price, value_is_public: true } : {}),
       created_by: user.id,
       updated_by: user.id,
     };
@@ -173,7 +183,9 @@ export async function createQuickExhibitionListings(
       insertPayload.gallery_profile_id = galleryProfileId;
     }
 
-    const { data: inserted, error: insErr } = await asUntyped(client)
+    // Team members insert on the gallery's behalf (authorised above), which
+    // the artworks insert policy doesn't model when no gallery profile is set.
+    const { data: inserted, error: insErr } = await asUntyped(postingForGallery ? adminClient : client)
       .from('artworks')
       .insert(insertPayload)
       .select('id')

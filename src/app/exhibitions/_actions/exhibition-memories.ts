@@ -3,6 +3,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- memories rows use loosely typed Supabase rows */
 
 import { asUntyped } from '~/lib/supabase-untyped';
+import { canManageExhibition } from '~/app/profiles/_actions/gallery-members';
 import { getSupabaseServerClient } from '@kit/supabase/server-client';
 import { getSupabaseServerAdminClient } from '@kit/supabase/server-admin-client';
 import { revalidatePath } from 'next/cache';
@@ -94,7 +95,10 @@ export async function postExhibitionMemory(
     return { success: false, error: 'Exhibition not found.' };
   }
 
-  if (!exhibition.published_at && exhibition.gallery_id !== user.id) {
+  if (
+    !exhibition.published_at &&
+    !(await canManageExhibition(user.id, exhibition.gallery_id))
+  ) {
     return { success: false, error: 'This exhibition is not available.' };
   }
 

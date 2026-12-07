@@ -22,6 +22,7 @@ import { isInstitutionAccount } from '~/lib/institution-account';
 import { readPerspective, perspectiveToOwnerRole } from '~/lib/read-perspective';
 import { buildModeEntityDisplayNames } from '~/lib/mode-entity-display-names';
 import { SpreadsheetEditForm } from '../edit-provenance/_components/spreadsheet-edit-form';
+import { exhibitionPriceFallback } from '~/lib/exhibition-sales/price-fallback';
 import { CollectionHeaderActions } from './_components/collection-header-actions';
 
 export const metadata = {
@@ -86,7 +87,8 @@ export default async function MyArtworksPage({
        historic_context, celebrity_notes, is_public, value, value_is_public,
        edition, production_location, owned_by, owned_by_is_public, sold_by, sold_by_is_public,
        classification, credit_line, accession_number, image_dimensions, image_dimensions_label,
-       image_url, created_at, is_sold, display_order, certificate_type, status, links`;
+       acquisition_method, acquisition_date, acquisition_source, acquisition_source_is_public,
+       image_url, created_at, is_sold, display_order, certificate_type, status, links, metadata`;
 
   // Determine the certificate type that matches the active perspective so the
   // collection only shows relevant cert types (COA for artists, COO for
@@ -301,7 +303,7 @@ export default async function MyArtworksPage({
   const artworkIds = artworks.map((artwork) => artwork.id as string);
   const { data: exhibitionLinks } = await client
     .from('exhibition_artworks')
-    .select('artwork_id, exhibition_id')
+    .select('artwork_id, exhibition_id, sale_price_cents')
     .in('artwork_id', artworkIds);
 
   // A work can be in several shows. The first link is the one the "Exhibition
@@ -318,6 +320,22 @@ export default async function MyArtworksPage({
       initialExhibitionIdByArtworkId[r.artwork_id] ??= r.exhibition_id;
       exhibitionIdsByArtworkId[r.artwork_id]?.push(r.exhibition_id);
     }
+  }
+
+  // A work with no Value of its own shows the price it was given in its show.
+  const salePriceCentsByArtworkId: Record<string, Array<number | null>> = {};
+  for (const row of exhibitionLinks || []) {
+    const r = row as { artwork_id: string; sale_price_cents?: number | null };
+    (salePriceCentsByArtworkId[r.artwork_id] ??= []).push(r.sale_price_cents ?? null);
+  }
+  const exhibitionPriceByArtworkId: Record<string, string | null> = {};
+  for (const a of artworks) {
+    const id = a.id as string;
+    if ((a.value as string | null)?.trim()) continue;
+    exhibitionPriceByArtworkId[id] = exhibitionPriceFallback({
+      metadata: a.metadata,
+      salePriceCents: salePriceCentsByArtworkId[id],
+    });
   }
 
   // Resolve the best display name for the "Received by" stamp
@@ -484,6 +502,7 @@ export default async function MyArtworksPage({
           artworks={artworks as unknown as ComponentProps<typeof SpreadsheetEditForm>['artworks']}
           linkableExhibitions={linkableExhibitions}
           initialExhibitionIdByArtworkId={initialExhibitionIdByArtworkId}
+          exhibitionPriceByArtworkId={exhibitionPriceByArtworkId}
           exhibitionIdsByArtworkId={exhibitionIdsByArtworkId}
           curatableExhibitionIds={curatableExhibitionIds}
           curatorMode={curatorMode}

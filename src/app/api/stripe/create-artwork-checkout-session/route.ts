@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import Stripe from 'stripe';
 import { getSupabaseServerAdminClient } from '@kit/supabase/server-admin-client';
 import { getConnectAccount } from '~/lib/stripe-connect';
+import { OWNERSHIP_NOT_COPYRIGHT_CLAUSE } from '~/lib/rights';
 
 function getStripe(): Stripe | null {
   const key = process.env.STRIPE_SECRET_KEY?.trim();
@@ -94,6 +95,8 @@ export async function POST(req: NextRequest) {
       },
       success_url: successUrl,
       cancel_url: cancelUrl,
+      // Buyers often assume owning a work lets them reproduce it.
+      custom_text: { submit: { message: OWNERSHIP_NOT_COPYRIGHT_CLAUSE } },
       metadata: {
         type: 'artwork_purchase',
         artwork_id: artworkId,

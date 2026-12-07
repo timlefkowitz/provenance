@@ -156,6 +156,13 @@ export interface FormatOptions {
   primary?: DimensionUnit;
   /** Show the other unit in parentheses. Defaults to true. */
   both?: boolean;
+  /** Also show feet, e.g. for sizes read from a photo. Defaults to false. */
+  feet?: boolean;
+}
+
+/** Inches as decimal feet, to two places: 40 → "3.33". */
+export function formatFeet(inches: number): string {
+  return String(Math.round((inches / 12 + 1e-9) * 100) / 100);
 }
 
 /**
@@ -170,9 +177,10 @@ export function formatDimensions(input: string | null | undefined, opts: FormatO
   const secondary: DimensionUnit = primary === 'in' ? 'cm' : 'in';
   const main = joinDisplayValues(convert(parsed.values, parsed.unit, primary), primary);
   const both = opts.both ?? true;
-  const pair = both
-    ? `${main} (${joinDisplayValues(convert(parsed.values, parsed.unit, secondary), secondary)})`
-    : main;
+  const extras: string[] = [];
+  if (both) extras.push(joinDisplayValues(convert(parsed.values, parsed.unit, secondary), secondary));
+  if (opts.feet) extras.push(`${convert(parsed.values, parsed.unit, 'in').map(formatFeet).join(' × ')} ft`);
+  const pair = extras.length ? `${main} (${extras.join('; ')})` : main;
   return parsed.note ? `${pair}, ${parsed.note}` : pair;
 }
 

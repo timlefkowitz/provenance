@@ -9,8 +9,34 @@ import { ArtworkInquireModal } from '../../../_components/artwork-inquire-modal'
 import { ArtworkBuyButton } from '../../../_components/artwork-buy-button';
 import { isSellingEnabled } from '~/lib/stripe-connect';
 import { formatDimensions, imageDimensionsHeading } from '~/lib/dimensions';
+import { DimensionsGuessBadge } from '~/components/dimensions-guess-badge';
+import { isPhotoDerivedDimensions } from '~/lib/artwork-measure/suggest';
+import { formatAcquisition } from '~/lib/acquisition';
+import {
+  acceptsReproductionRequests,
+  aiTrainingRobots,
+  copyrightNotice,
+  rightsStatusLabel,
+} from '~/lib/rights';
+import { RequestReproductionDialog } from '~/app/artworks/_components/request-reproduction-dialog';
 
 export const dynamic = 'force-dynamic';
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ artworkId: string }>;
+}) {
+  const { artworkId } = await params;
+  const { data } = await asUntyped(getSupabaseServerAdminClient())
+    .from('artworks')
+    .select('ai_training_opt_out')
+    .eq('id', artworkId)
+    .maybeSingle();
+  const robots = aiTrainingRobots(data?.ai_training_opt_out as boolean | null | undefined);
+  // Asks crawlers not to train AI on this page or its images (opt-out by default).
+  return robots ? { other: { robots } } : {};
+}
 
 export default async function SiteArtworkPage({
   params,
@@ -99,13 +125,44 @@ export default async function SiteArtworkPage({
                 ['Date', artworkData.creation_date ? String(new Date(artworkData.creation_date).getUTCFullYear()) : null],
                 ['Medium', artworkData.medium],
                 ['Classification', artworkData.classification],
-                ['Dimensions', artworkData.dimensions ? formatDimensions(artworkData.dimensions) : null],
+                [
+                  'Dimensions',
+                  artworkData.dimensions
+                    ? formatDimensions(artworkData.dimensions, {
+                        feet: isPhotoDerivedDimensions(artworkData.dimensions_source),
+                      })
+                    : null,
+                ],
                 [
                   imageDimensionsHeading(artworkData.image_dimensions_label),
                   artworkData.image_dimensions ? formatDimensions(artworkData.image_dimensions) : null,
                 ],
                 ['Edition', artworkData.edition],
                 ['Credit Line', artworkData.credit_line],
+                [
+                  'Copyright',
+                  [
+                    copyrightNotice({
+                      holder: artworkData.copyright_holder,
+                      year: artworkData.copyright_year,
+                      artistName: artworkData.artist_name,
+                      creationDate: artworkData.creation_date,
+                      rightsStatus: artworkData.rights_status,
+                    }),
+                    rightsStatusLabel(artworkData.rights_status),
+                  ]
+                    .filter(Boolean)
+                    .join(' · '),
+                ],
+                [
+                  'Acquisition',
+                  formatAcquisition({
+                    method: artworkData.acquisition_method,
+                    date: artworkData.acquisition_date,
+                    source: artworkData.acquisition_source,
+                    sourceIsPublic: artworkData.acquisition_source_is_public,
+                  }),
+                ],
               ] as Array<[string, string | null | undefined]>
             )
               .filter(([, v]) => typeof v === 'string' && v.trim())
@@ -115,6 +172,9 @@ export default async function SiteArtworkPage({
                     {label}
                   </p>
                   <p className="text-sm" style={{ color: '#444' }}>{v}</p>
+                  {label === 'Dimensions' && (
+                    <DimensionsGuessBadge source={artworkData.dimensions_source} className="mt-1" />
+                  )}
                 </div>
               ))}
 
@@ -161,6 +221,16 @@ export default async function SiteArtworkPage({
                 })}
               </p>
             </div>
+
+            {acceptsReproductionRequests(artworkData.rights_status) && (
+              <RequestReproductionDialog
+                artworkId={artworkData.id}
+                artworkTitle={artworkData.title}
+                holderName={artworkData.copyright_holder || artworkData.artist_name}
+                triggerClassName="text-xs underline underline-offset-4 hover:opacity-70"
+                triggerStyle={{ color: accentColor }}
+              />
+            )}
 
             {/* CTAs */}
             {!isSold && (showInquireButton || showBuyButton) && (
@@ -212,7 +282,7 @@ async function fetchArtwork(artworkId: string) {
   const admin = getSupabaseServerAdminClient();
   const { data } = await asUntyped(admin)
     .from('artworks')
-    .select('id, account_id, title, artist_name, image_url, description, dimensions, medium, creation_date, edition, classification, credit_line, image_dimensions, image_dimensions_label, created_at, inquire_enabled, for_sale, sale_price, sale_currency, stripe_price_id, sold_at')
+    .select('id, account_id, title, artist_name, image_url, description, dimensions, dimensions_source, medium, creation_date, edition, classification, credit_line, image_dimensions, image_dimensions_label, acquisition_method, acquisition_date, acquisition_source, acquisition_source_is_public, copyright_holder, copyright_year, rights_status, created_at, inquire_enabled, for_sale, sale_price, sale_currency, stripe_price_id, sold_at')
     .eq('id', artworkId)
     .eq('status', 'verified')
     .eq('is_public', true)

@@ -153,6 +153,8 @@ export function suggestAccessionNumber(opts: {
   reserved?: readonly string[];
   continueAfter?: string | null;
   format?: AccessionFormat;
+  /** Use this artist number instead of looking one up (the person typed it). */
+  artistNumber?: number | null;
 }): string {
   const format = opts.format ?? DEFAULT_ACCESSION_FORMAT;
   const rows: AccessionHistoryRow[] = [...opts.history];
@@ -167,7 +169,9 @@ export function suggestAccessionNumber(opts: {
 
   const forArtist = opts.artistKey ? parsed.filter((r) => r.key === opts.artistKey) : [];
   let artist: number;
-  if (forArtist.length > 0) {
+  if (opts.artistNumber != null && opts.artistNumber > 0) {
+    artist = opts.artistNumber;
+  } else if (forArtist.length > 0) {
     // The most common artist number used for this artist (ties: the lowest).
     const counts = new Map<number, number>();
     for (const r of forArtist) counts.set(r.parts.artist, (counts.get(r.parts.artist) ?? 0) + 1);
@@ -183,4 +187,48 @@ export function suggestAccessionNumber(opts: {
   const piece = Math.max(0, ...samePieces) + 1;
 
   return formatAccessionNumber({ year: opts.year, artist, piece, series: opts.series ?? null }, format);
+}
+
+/** The pieces of an accession number as typed into separate fields. */
+export type AccessionFieldValues = {
+  year: string;
+  artist: string;
+  piece: string;
+  series: string;
+};
+
+/**
+ * Builds the accession number from its fields, or '' while the year, artist
+ * number or piece is still missing or not a number. Series is optional.
+ */
+export function composeAccessionNumber(
+  v: AccessionFieldValues,
+  format: AccessionFormat = DEFAULT_ACCESSION_FORMAT,
+): string {
+  const year = v.year.trim();
+  const artist = v.artist.trim();
+  const piece = v.piece.trim();
+  const series = v.series.trim();
+  if (!/^\d{4}$/.test(year) || !/^\d+$/.test(artist) || !/^\d+$/.test(piece)) return '';
+  if (series && !/^\d+$/.test(series)) return '';
+  if (Number(artist) < 1 || Number(piece) < 1) return '';
+  return formatAccessionNumber(
+    { year: Number(year), artist: Number(artist), piece: Number(piece), series: series ? Number(series) : null },
+    format,
+  );
+}
+
+/** The fields of a stored number, or null when it doesn't follow the format (keep it as typed). */
+export function accessionFieldValues(
+  input: string | null | undefined,
+  format: AccessionFormat = DEFAULT_ACCESSION_FORMAT,
+): AccessionFieldValues | null {
+  const p = parseAccessionNumber(input, format);
+  if (!p || p.parts) return null;
+  return {
+    year: String(p.year),
+    artist: String(p.artist),
+    piece: String(p.piece),
+    series: p.series != null ? String(p.series) : '',
+  };
 }

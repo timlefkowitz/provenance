@@ -6,6 +6,10 @@ import { asUntyped } from '~/lib/supabase-untyped';
 import { getSupabaseServerClient } from '@kit/supabase/server-client';
 import { revalidatePath } from 'next/cache';
 import { captureCrmContacts } from '~/lib/crm/capture-contact';
+import {
+  canEditGalleryArtworks,
+  canManageExhibition,
+} from '~/app/profiles/_actions/gallery-members';
 
 export type UpdateExhibitionListingResult =
   | { success: true }
@@ -44,7 +48,7 @@ export async function updateExhibitionListing(params: {
     .eq('id', exhibitionId)
     .maybeSingle();
 
-  if (exErr || !exhibition || exhibition.gallery_id !== user.id) {
+  if (exErr || !exhibition || !(await canManageExhibition(user.id, exhibition.gallery_id))) {
     console.error('[Exhibitions] updateExhibitionListing: exhibition access denied', exErr);
     return { success: false, error: 'Exhibition not found or access denied.' };
   }
@@ -63,7 +67,7 @@ export async function updateExhibitionListing(params: {
 
   const { data: artwork, error: artErr } = await asUntyped(client)
     .from('artworks')
-    .select('id, account_id, status')
+    .select('id, account_id, gallery_profile_id, status')
     .eq('id', artworkId)
     .maybeSingle();
 
@@ -72,8 +76,8 @@ export async function updateExhibitionListing(params: {
     return { success: false, error: 'Artwork not found.' };
   }
 
-  if (artwork.account_id !== user.id) {
-    return { success: false, error: 'You can only edit listings you created.' };
+  if (!(await canEditGalleryArtworks(user.id, artwork))) {
+    return { success: false, error: 'You can only edit listings from your gallery.' };
   }
 
   if (artwork.status !== 'draft') {
@@ -102,7 +106,6 @@ export async function updateExhibitionListing(params: {
     .from('artworks')
     .update(updatePayload)
     .eq('id', artworkId)
-    .eq('account_id', user.id)
     .eq('status', 'draft');
 
   if (upErr) {

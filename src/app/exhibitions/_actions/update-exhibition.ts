@@ -3,7 +3,7 @@
 import { asUntyped } from '~/lib/supabase-untyped';
 import { getSupabaseServerClient } from '@kit/supabase/server-client';
 import { revalidatePath } from 'next/cache';
-import { TEAM_PROFILE_ROLES } from '~/lib/user-roles';
+import { canManageExhibition } from '~/app/profiles/_actions/gallery-members';
 import { captureExhibitionContacts } from '~/lib/crm/capture-exhibition-contacts';
 import { containsObjectionableText, OBJECTIONABLE_TEXT_MESSAGE } from '~/lib/moderation/text-filter';
 import {
@@ -42,31 +42,10 @@ export async function updateExhibition(exhibitionId: string, formData: FormData)
     throw new Error('Exhibition not found');
   }
 
-  const isOwner = exhibition.gallery_id === user.id;
-  let isGalleryMember = false;
+  // Owner or any gallery / institution team member of the hosting account.
+  const canManage = await canManageExhibition(user.id, exhibition.gallery_id);
 
-  // Check if user is a member of any gallery/institution profile owned by the exhibition's account
-  if (!isOwner) {
-    const { data: galleryProfiles } = await client
-      .from('user_profiles')
-      .select('id')
-      .eq('user_id', exhibition.gallery_id)
-      .in('role', [...TEAM_PROFILE_ROLES]);
-
-    if (galleryProfiles && galleryProfiles.length > 0) {
-      const profileIds = galleryProfiles.map(p => p.id);
-      const { data: member } = await client
-        .from('gallery_members')
-        .select('id')
-        .in('gallery_profile_id', profileIds)
-        .eq('user_id', user.id)
-        .single();
-
-      isGalleryMember = !!member;
-    }
-  }
-
-  if (!isOwner && !isGalleryMember) {
+  if (!canManage) {
     throw new Error('Exhibition not found or access denied');
   }
 

@@ -181,16 +181,16 @@ export function buildWallLabelsHtml(
   );
 }
 
-/** The font, text size and paper last chosen in the collection's wall label dialog. */
+/** The font, text size, line styles and paper last chosen in the collection's wall label dialog. */
 function savedLabelStyle(): Partial<WallLabelOptions> {
   try {
     const raw = window.localStorage.getItem(LABEL_OPTIONS_KEY);
     if (!raw) return {};
-    const { font, textSize, paper, rollSize, rollWidthIn, rollHeightIn, rollPortrait } = JSON.parse(
+    const { font, textSize, paper, rollSize, rollWidthIn, rollHeightIn, rollPortrait, lineStyles } = JSON.parse(
       raw,
     ) as Partial<WallLabelOptions>;
     // A label printer choice carries over too: one label is a natural sticker.
-    return sanitizeLabelStyle({ font, textSize, paper, rollSize, rollWidthIn, rollHeightIn, rollPortrait });
+    return sanitizeLabelStyle({ font, textSize, paper, rollSize, rollWidthIn, rollHeightIn, rollPortrait, lineStyles });
   } catch {
     return {};
   }

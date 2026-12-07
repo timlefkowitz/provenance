@@ -7,6 +7,7 @@ import { getSupabaseServerAdminClient } from '@kit/supabase/server-admin-client'
 import { formatPrice, UNAVAILABLE_LABEL } from '~/lib/cart/format';
 import { isInvoiceExpired, loadInvoiceByToken, resolveInvoiceItems } from '~/lib/invoices/invoices';
 import { asUntyped } from '~/lib/supabase-untyped';
+import { OWNERSHIP_NOT_COPYRIGHT_CLAUSE } from '~/lib/rights';
 
 import { PayInvoiceButton } from './pay-invoice-button';
 
@@ -103,6 +104,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ token:
             </>
           )}
         </div>
+        <p className="mt-10 border-t border-wine/10 pt-4 font-serif text-xs text-ink/50">{OWNERSHIP_NOT_COPYRIGHT_CLAUSE}</p>
       </div>
     </div>
   );

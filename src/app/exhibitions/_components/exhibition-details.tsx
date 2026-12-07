@@ -34,7 +34,12 @@ import { AddToCartButton } from '~/app/cart/_components/add-to-cart-button';
 import { BuyNowButton } from '~/app/cart/_components/buy-now-button';
 import { formatPrice } from '~/lib/cart/format';
 import { formatDimensions } from '~/lib/dimensions';
-import { MAX_UPLOAD_IMAGE_BYTES, prepareImageForUpload } from '~/lib/client-image-upload';
+import { updateArtworkImage } from '~/app/artworks/edit-provenance/_actions/update-artwork-image';
+import {
+  isLikelyImageFile,
+  prepareImageForUpload,
+  MAX_UPLOAD_IMAGE_BYTES,
+} from '~/lib/client-image-upload';
 
 /** Visitor-side "request to reserve" settings; null when reserving is off. */
 export interface ReserveOptions {
@@ -236,6 +241,12 @@ export function ExhibitionDetails({
               key={artwork.id}
               className="group relative break-inside-avoid mb-4 md:mb-5 rounded-lg bg-parchment/60 overflow-hidden"
             >
+              {!artwork.image_url && isOwner ? (
+                <div className="relative">
+                  <AddPhotoPlaceholder artworkId={artwork.cosId ?? artwork.id} title={artwork.title} />
+                  {artwork.isSold && <SoldDot variant="overlay" />}
+                </div>
+              ) : (
               <Link href={certificateHref(artwork)} className="block relative overflow-hidden">
                 {artwork.image_url ? (
                   <div className="relative w-full overflow-hidden">
@@ -255,6 +266,7 @@ export function ExhibitionDetails({
                 <div className="absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" />
                 {artwork.isSold && <SoldDot variant="overlay" />}
               </Link>
+              )}
 
               {(artwork.title ||
                 artwork.description ||
@@ -403,6 +415,90 @@ export function ExhibitionDetails({
         </>
       )}
     </div>
+  );
+}
+
+/** No-photo tile for the show's managers: click (or drop a file) to add the work's photo. */
+function AddPhotoPlaceholder({ artworkId, title }: { artworkId: string; title: string }) {
+  const router = useRouter();
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const [uploading, startUpload] = useTransition();
+  const [dragOver, setDragOver] = useState(false);
+
+  const upload = (file: File | undefined) => {
+    if (!file) return;
+    if (!isLikelyImageFile(file)) {
+      toast.error('Please choose an image file.');
+      return;
+    }
+    console.log('[ExhibitionDetails] add photo', { artworkId });
+    startUpload(async () => {
+      try {
+        // Server Action bodies over ~4.5MB are rejected; convert + compress first.
+        const prepared = await prepareImageForUpload(file);
+        if (prepared.size > MAX_UPLOAD_IMAGE_BYTES) {
+          toast.error('Photo is too large to upload. Please choose an image under 4 MB.');
+          return;
+        }
+        const fd = new FormData();
+        fd.append('image', prepared);
+        const res = await updateArtworkImage(artworkId, fd);
+        if (!res.success) {
+          toast.error(res.error ?? 'Failed to upload photo');
+          return;
+        }
+        toast.success(
+          res.sentToArtist
+            ? `Photo added. ${res.sentToArtist} was notified and can add it to their certificate.`
+            : 'Photo added',
+        );
+        router.refresh();
+      } catch (e: unknown) {
+        console.error('[ExhibitionDetails] add photo failed', e);
+        toast.error(e instanceof Error ? e.message : 'Failed to upload photo');
+      } finally {
+        if (inputRef.current) inputRef.current.value = '';
+      }
+    });
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={() => inputRef.current?.click()}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragOver(true);
+      }}
+      onDragLeave={() => setDragOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragOver(false);
+        upload(e.dataTransfer.files?.[0]);
+      }}
+      disabled={uploading}
+      aria-label={`Add a photo for ${title || 'this work'}`}
+      className={`w-full aspect-[4/3] flex flex-col items-center justify-center gap-2 transition-colors ${
+        dragOver ? 'bg-wine/15' : 'bg-wine/5 hover:bg-wine/10'
+      } disabled:cursor-wait`}
+    >
+      {uploading ? (
+        <Loader2 className="h-8 w-8 text-wine/50 animate-spin" />
+      ) : (
+        <ImageIcon className="h-10 w-10 text-wine/25" />
+      )}
+      <span className="inline-flex items-center gap-1.5 rounded-md border border-wine/25 bg-parchment/80 px-3 py-1.5 text-xs font-serif text-wine">
+        <Upload className="h-3.5 w-3.5" />
+        {uploading ? 'Uploading…' : 'Add photo'}
+      </span>
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/*,.heic,.heif"
+        className="hidden"
+        onChange={(e) => upload(e.target.files?.[0])}
+      />
+    </button>
   );
 }
 

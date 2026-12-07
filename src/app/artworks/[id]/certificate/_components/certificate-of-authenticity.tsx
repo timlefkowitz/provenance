@@ -51,6 +51,15 @@ import { EditArtworkDialog } from './edit-artwork-dialog';
 import { getCertificateTypeLabel, type CertificateType, CERTIFICATE_TYPES } from '~/lib/user-roles';
 import { ClaimAsArtistDialog } from './claim-as-artist-dialog';
 import { IssueCertificatePanel } from './issue-certificate-panel';
+import { formatAcquisition } from '~/lib/acquisition';
+import {
+  OWNERSHIP_NOT_COPYRIGHT_CLAUSE,
+  acceptsReproductionRequests,
+  copyrightNotice,
+  rightsLicenseUrl,
+  rightsStatusLabel,
+} from '~/lib/rights';
+import { RequestReproductionDialog } from '~/app/artworks/_components/request-reproduction-dialog';
 import { imageDimensionsHeading } from '~/lib/dimensions';
 import { InviteCooFromCoaDialog } from './invite-coo-from-coa-dialog';
 import { SendCertificateDialog } from './send-certificate-dialog';
@@ -62,6 +71,8 @@ import { buildWallLabelsHtml, openPrintWindow } from '~/app/artworks/edit-proven
 import { AddToListButton } from '~/app/artworks/_components/add-to-list-button';
 import { loadPriceSymbolPref } from '~/lib/print-price';
 import { formatDimensions } from '~/lib/dimensions';
+import { DimensionsGuessBadge } from '~/components/dimensions-guess-badge';
+import { isPhotoDerivedDimensions } from '~/lib/artwork-measure/suggest';
 import {
   ProvenanceValuationBlock,
   type ProvenanceValuation,
@@ -110,6 +121,7 @@ export type Artwork = {
   creation_date: string | null;
   medium: string | null;
   dimensions: string | null;
+  dimensions_source?: string | null;
   image_url: string | null;
   /** Untouched upload behind an edited image_url; null when image_url is the original. */
   original_image_url?: string | null;
@@ -131,6 +143,14 @@ export type Artwork = {
   classification?: string | null;
   credit_line?: string | null;
   accession_number?: string | null;
+  acquisition_method?: string | null;
+  acquisition_date?: string | null;
+  acquisition_source?: string | null;
+  acquisition_source_is_public?: boolean | null;
+  copyright_holder?: string | null;
+  copyright_year?: number | null;
+  rights_status?: string | null;
+  ai_training_opt_out?: boolean | null;
   image_dimensions?: string | null;
   image_dimensions_label?: string | null;
   signature_path?: string | null;
@@ -1423,11 +1443,14 @@ export function CertificateOfAuthenticity({
                     dbField="dimensions"
                     currentValue={artwork.dimensions}
                     history={artwork.provenance_history}
-                    formatValue={formatDimensions}
+                    formatValue={(v) =>
+                      formatDimensions(v, { feet: isPhotoDerivedDimensions(artwork.dimensions_source) })
+                    }
                     renderValue={(v) => (
                       <p className="text-sm sm:text-base font-serif text-ink break-words">{v}</p>
                     )}
                   />
+                  <DimensionsGuessBadge source={artwork.dimensions_source} showNote className="mt-1.5" />
                 </div>
               )}
 
@@ -1456,12 +1479,73 @@ export function CertificateOfAuthenticity({
                 </div>
               )}
 
-              {artwork.accession_number && (
-                <div className="border-t border-ink/10 pt-3">
-                  <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-ink/50 font-serif mb-1.5">Accession Number</p>
+              {(() => {
+                const notice = copyrightNotice({
+                  holder: artwork.copyright_holder,
+                  year: artwork.copyright_year,
+                  artistName: artwork.artist_name,
+                  creationDate: artwork.creation_date,
+                  rightsStatus: artwork.rights_status,
+                });
+                const licenseUrl = rightsLicenseUrl(artwork.rights_status);
+                const holder = artwork.copyright_holder?.trim() || artwork.artist_name;
+                return (
+                  <div className="border-t border-ink/10 pt-3">
+                    <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-ink/50 font-serif mb-1.5">Copyright</p>
+                    {notice && <p className="text-sm sm:text-base font-serif text-ink break-words">{notice}</p>}
+                    <p className="text-sm font-serif text-ink/70 break-words">
+                      {licenseUrl ? (
+                        <a href={licenseUrl} target="_blank" rel="noopener noreferrer license" className="underline underline-offset-4">
+                          {rightsStatusLabel(artwork.rights_status)}
+                        </a>
+                      ) : (
+                        rightsStatusLabel(artwork.rights_status)
+                      )}
+                    </p>
+                    {!isOwner && acceptsReproductionRequests(artwork.rights_status) && (
+                      <div className="mt-1 print:hidden">
+                        <RequestReproductionDialog
+                          artworkId={artwork.id}
+                          artworkTitle={artwork.title || 'Untitled'}
+                          holderName={holder}
+                        />
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {(() => {
+                // The holder and their team see a private source; everyone else doesn't.
+                const canSeePrivate = isOwner || canEditCertificate;
+                const line = formatAcquisition({
+                  method: artwork.acquisition_method,
+                  date: artwork.acquisition_date,
+                  source: artwork.acquisition_source,
+                  sourceIsPublic: artwork.acquisition_source_is_public || canSeePrivate,
+                });
+                if (!line) return null;
+                const privateNote =
+                  canSeePrivate && artwork.acquisition_source && !artwork.acquisition_source_is_public;
+                return (
+                  <div className="border-t border-ink/10 pt-3">
+                    <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-ink/50 font-serif mb-1.5">Acquisition</p>
+                    <p className="text-sm sm:text-base font-serif text-ink break-words">{line}</p>
+                    {privateNote && (
+                      <p className="text-xs font-serif text-ink/50 print:hidden">Source shown only to your team</p>
+                    )}
+                  </div>
+                );
+              })()}
+
+              <div className="border-t border-ink/10 pt-3">
+                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-ink/50 font-serif mb-1.5">Accession Number</p>
+                {artwork.accession_number ? (
                   <p className="text-sm sm:text-base font-serif text-ink break-words tabular-nums">{artwork.accession_number}</p>
-                </div>
-              )}
+                ) : (
+                  <p className="text-sm sm:text-base font-serif text-ink/40 italic">Not assigned</p>
+                )}
+              </div>
 
               <div className="border-t border-ink/10 pt-3">
                 <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-ink/50 font-serif mb-1.5">{isRecord ? 'Date Recorded' : 'Date Certified'}</p>
@@ -2042,6 +2126,7 @@ export function CertificateOfAuthenticity({
                   : 'This certificate is issued by Provenance and can be verified using the certificate number above.'}
               </p>
             )}
+            <p className="mt-2 text-xs text-ink/50 font-serif break-words">{OWNERSHIP_NOT_COPYRIGHT_CLAUSE}</p>
           </div>
 
           {/* Request Update and Edit Buttons (for non-owners) */}

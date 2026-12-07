@@ -73,6 +73,8 @@ import {
 import { markArtworkSold } from '~/app/artworks/[id]/_actions/mark-artwork-sold';
 import { SoldToPicker, type SoldToValue } from './sold-to-picker';
 import { RequestValuationRow } from './request-valuation-row';
+import { DimensionsGuessBadge } from '~/components/dimensions-guess-badge';
+import { isPhotoDerivedDimensions } from '~/lib/artwork-measure/suggest';
 import { DimensionsInput } from '~/components/dimensions-input';
 import { MediumInput } from '~/components/medium-input';
 import { normalizeDimensionsInput } from '~/lib/dimensions';
@@ -99,6 +101,7 @@ type Artwork = {
   creation_date: string | null;
   medium: string | null;
   dimensions: string | null;
+  dimensions_source?: string | null;
   former_owners: string | null;
   auction_history: string | null;
   exhibition_history: string | null;
@@ -378,7 +381,15 @@ function CertificatePreviewPanel({
               {data.dimensions && (
                 <div className="border-b border-wine/20 pb-2">
                   <p className="text-xs text-ink/60 font-serif mb-0.5">Dimensions</p>
-                  <p className="text-sm font-serif text-ink break-words">{formatDimensions(data.dimensions)}</p>
+                  <p className="text-sm font-serif text-ink break-words">{formatDimensions(data.dimensions, {
+                      feet:
+                        data.dimensions === (artwork.dimensions || '') &&
+                        isPhotoDerivedDimensions(artwork.dimensions_source),
+                    })}
+                  </p>
+                  {data.dimensions === (artwork.dimensions || '') && (
+                    <DimensionsGuessBadge source={artwork.dimensions_source} className="mt-1" />
+                  )}
                 </div>
               )}
               {data.edition && (
@@ -601,6 +612,7 @@ export function SpreadsheetEditForm({
   artworks,
   linkableExhibitions,
   initialExhibitionIdByArtworkId,
+  exhibitionPriceByArtworkId = {},
   exhibitionIdsByArtworkId = {},
   curatableExhibitionIds = [],
   curatorMode = null,
@@ -615,6 +627,11 @@ export function SpreadsheetEditForm({
   artworks: Artwork[];
   linkableExhibitions: LinkableExhibition[];
   initialExhibitionIdByArtworkId: Record<string, string | null>;
+  /**
+   * The price each work was given in its show, prefilled as its Value when the
+   * work has none (saved on the next Save).
+   */
+  exhibitionPriceByArtworkId?: Record<string, string | null>;
   /** Every show each work is in; the viewer filter matches any of them. */
   exhibitionIdsByArtworkId?: Record<string, string[]>;
   /** Shows the user manages, which can be opened in curator mode. */
@@ -771,7 +788,7 @@ export function SpreadsheetEditForm({
         historic_context: artwork.historic_context || '',
         celebrity_notes: artwork.celebrity_notes || '',
         is_public: artwork.is_public,
-        value: artwork.value || '',
+        value: artwork.value || exhibitionPriceByArtworkId[artwork.id] || '',
         value_is_public: artwork.value_is_public,
         edition: artwork.edition || '',
         production_location: artwork.production_location || '',

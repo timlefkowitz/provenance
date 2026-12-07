@@ -37,9 +37,10 @@ describe('resolveSaleMoney', () => {
 });
 
 describe('set value', () => {
-  it('prefers the exhibition list price over the artist value', () => {
-    expect(listPriceOf({ value: '$900', metadata: { exhibition_list_price: '$1,200' } })).toBe('$1,200');
-    expect(setValueCents({ value: '$900', metadata: { exhibition_list_price: '$1,200' } })).toBe(120000);
+  it('prefers the value over an older checklist price, which is the fallback', () => {
+    expect(listPriceOf({ value: '$900', metadata: { exhibition_list_price: '$1,200' } })).toBe('$900');
+    expect(setValueCents({ value: '$900', metadata: { exhibition_list_price: '$1,200' } })).toBe(90000);
+    expect(listPriceOf({ value: ' ', metadata: { exhibition_list_price: '$1,200' } })).toBe('$1,200');
   });
 
   it('reads the artist value and ignores non-prices', () => {

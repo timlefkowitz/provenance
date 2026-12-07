@@ -15,16 +15,18 @@ export interface SaleMoney {
   estimated: boolean;
 }
 
-/** The set value a show lists: the exhibition list price, else the artist's value. */
+/** The work's set value; an older checklist price kept in metadata is the fallback. */
 export function listPriceOf(artwork: {
   value?: string | null;
   metadata?: unknown;
 }): string | null {
+  const value = artwork.value?.trim();
+  if (value) return value;
   const meta = (artwork.metadata ?? {}) as Record<string, unknown>;
   const list = meta.exhibition_list_price;
   if (typeof list === 'string' && list.trim()) return list.trim();
   if (typeof list === 'number' && Number.isFinite(list) && list > 0) return String(list);
-  return artwork.value?.trim() || null;
+  return null;
 }
 
 /** The set value in cents, or null when it isn't a single price ("NFS", a range). */
