@@ -3,7 +3,7 @@
 import { formatCreditLine } from '~/lib/credit-line';
 import { asUntyped } from '~/lib/supabase-untyped';
 import { getSupabaseServerClient } from '@kit/supabase/server-client';
-import { canManageExhibition } from '~/app/profiles/_actions/gallery-members';
+import { canEditGalleryArtworks, canManageExhibition } from '~/app/profiles/_actions/gallery-members';
 import { isShownInExhibition } from '../_helpers/exhibition-submission-status';
 import { resolveShowArtists, type ShowArtist } from '../_helpers/show-artists';
 import { preferArtistCoa } from '../_helpers/prefer-artist-coa';
@@ -69,6 +69,22 @@ export type ExhibitionWithDetails = Exhibition & {
      * and edit the COS rather than the artist's COA.
      */
     cosId?: string;
+    /**
+     * For the show's managers, when they may edit this work from the show: the
+     * values of the record they edit (the COS when there is one), so the edit
+     * form starts from what will be saved rather than what the COA shows.
+     */
+    editable?: {
+      id: string;
+      title: string;
+      artist_name: string | null;
+      creation_date: string | null;
+      medium: string | null;
+      dimensions: string | null;
+      description: string | null;
+      value: string | null;
+      image_url: string | null;
+    };
   }>;
   /**
    * Everyone in the show — credited artists plus the artist of every visible
@@ -412,7 +428,9 @@ export async function getExhibitionWithDetails(
         certificate_type,
         source_artwork_id,
         is_sold,
-        sold_at
+        sold_at,
+        account_id,
+        gallery_profile_id
       `)
       .in('id', linkedArtworkIds);
 
@@ -543,6 +561,7 @@ export async function getExhibitionWithDetails(
         isSold: Boolean(a.is_sold || a.sold_at),
         status: a.status as string,
         cosId: undefined as string | undefined,
+        editable: undefined as ExhibitionWithDetails['artworks'][number]['editable'],
       };
     });
 
@@ -562,6 +581,47 @@ export async function getExhibitionWithDetails(
     }
   }
   const filteredArtworks = mappedArtworks.filter((a) => !foldedInto.has(a.id));
+
+  // Which works the viewer can edit from the show, and from which record.
+  if (canManage && viewerId) {
+    const rowById = new Map(rawArtworkRows.map((r) => [r.id as string, r]));
+    const permissionCache = new Map<string, Promise<boolean>>();
+    await Promise.all(
+      filteredArtworks.map(async (a) => {
+        const editId = a.cosId ?? a.id;
+        const row = rowById.get(editId);
+        const source = mappedById.get(editId);
+        if (!row || !source) return;
+        const accountId = row.account_id as string;
+        const galleryProfileId = (row.gallery_profile_id as string | null) ?? undefined;
+        const key = `${accountId}:${galleryProfileId ?? ''}`;
+        if (!permissionCache.has(key)) {
+          permissionCache.set(
+            key,
+            canEditGalleryArtworks(viewerId, { account_id: accountId, gallery_profile_id: galleryProfileId }).catch(
+              (err) => {
+                console.error('[Exhibitions] edit permission check failed', { editId, err });
+                return false;
+              },
+            ),
+          );
+        }
+        if (!(await permissionCache.get(key))) return;
+        const rawValue = typeof row.value === 'string' && row.value.trim() ? row.value.trim() : null;
+        a.editable = {
+          id: editId,
+          title: source.title,
+          artist_name: source.artist_name,
+          creation_date: source.creation_date,
+          medium: source.medium,
+          dimensions: source.dimensions,
+          description: source.description,
+          value: rawValue ?? source.listPriceDisplay,
+          image_url: source.image_url,
+        };
+      }),
+    );
+  }
 
   const withArtistName = filteredArtworks.filter((a) => Boolean(a.artist_name?.trim())).length;
   const missingArtistName = filteredArtworks.length - withArtistName;

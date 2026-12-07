@@ -136,25 +136,30 @@ export function ExhibitionDetails({
       ? `/artworks/${artwork.cosId ?? artwork.id}/certificate?exhibition=${exhibition.id}`
       : `/artworks/${artwork.id}/certificate`;
 
-  // Draft listings are edited in place (a sheet that steps through them).
+  // Works the viewer may edit are edited in place (a sheet that steps through them).
   const [quickEditId, setQuickEditId] = useState<string | null>(null);
   const quickEditWorks = useMemo<QuickEditWork[]>(
     () =>
       isOwner
-        ? visibleArtworks
-            .filter((a) => a.status === 'draft')
-            .map((a) => ({
-              id: a.id,
-              editId: a.cosId ?? a.id,
-              title: a.title,
-              artist_name: a.artist_name,
-              creation_date: a.creation_date,
-              medium: a.medium,
-              dimensions: a.dimensions,
-              description: a.description,
-              listPriceDisplay: a.listPriceDisplay,
-              image_url: a.image_url,
-            }))
+        ? visibleArtworks.flatMap((a) =>
+            a.editable
+              ? [
+                  {
+                    id: a.id,
+                    editId: a.editable.id,
+                    title: a.editable.title,
+                    artist_name: a.editable.artist_name,
+                    creation_date: a.editable.creation_date,
+                    medium: a.editable.medium,
+                    dimensions: a.editable.dimensions,
+                    description: a.editable.description,
+                    value: a.editable.value,
+                    image_url: a.editable.image_url,
+                    viaShowCertificate: a.editable.id !== a.id,
+                  },
+                ]
+              : [],
+          )
         : [],
     [isOwner, visibleArtworks],
   );
@@ -267,9 +272,9 @@ export function ExhibitionDetails({
               key={artwork.id}
               className="group relative break-inside-avoid mb-4 md:mb-5 rounded-lg bg-parchment/60 overflow-hidden"
             >
-              {!artwork.image_url && isOwner ? (
+              {!artwork.image_url && isOwner && artwork.editable ? (
                 <div className="relative">
-                  <AddPhotoPlaceholder artworkId={artwork.cosId ?? artwork.id} title={artwork.title} />
+                  <AddPhotoPlaceholder artworkId={artwork.editable.id} title={artwork.title} />
                   {artwork.isSold && <SoldDot variant="overlay" />}
                 </div>
               ) : (
@@ -416,6 +421,23 @@ export function ExhibitionDetails({
                         hasImage={Boolean(artwork.image_url?.trim())}
                         hasTitle={Boolean(artwork.title?.trim())}
                       />
+                      {artwork.editable && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="font-serif text-xs h-8 border-wine/25"
+                          onClick={() => setQuickEditId(artwork.id)}
+                        >
+                          <Pencil className="h-3 w-3 mr-1.5" />
+                          Edit details
+                        </Button>
+                      )}
+                    </div>
+                  )}
+
+                  {isOwner && artwork.status !== 'draft' && artwork.editable && (
+                    <div className="mt-3">
                       <Button
                         type="button"
                         variant="outline"

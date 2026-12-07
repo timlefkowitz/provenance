@@ -28,8 +28,10 @@ export interface QuickEditWork {
   medium: string | null;
   dimensions: string | null;
   description: string | null;
-  listPriceDisplay: string | null;
+  value: string | null;
   image_url: string | null;
+  /** Edits go to the show's certificate and are offered to the artist's own. */
+  viaShowCertificate: boolean;
 }
 
 /**
@@ -172,7 +174,7 @@ function initialFields(work: QuickEditWork): Record<FieldKey, string> {
     creation_date: work.creation_date ?? '',
     medium: work.medium ?? '',
     dimensions: work.dimensions ?? '',
-    value: work.listPriceDisplay ?? '',
+    value: work.value ?? '',
     description: work.description ?? '',
   };
 }
@@ -337,6 +339,12 @@ function QuickEditForm({
           className="hidden"
           onChange={(e) => pickPhoto(e.target.files?.[0])}
         />
+
+        {work.viaShowCertificate && (
+          <p className="rounded-md bg-wine/5 px-3 py-2 text-xs font-serif text-ink/60">
+            Changes are saved to the show&apos;s certificate. The artist is asked to add them to theirs.
+          </p>
+        )}
 
         <Field label="Title" id="qe-title">
           <Input id="qe-title" value={fields.title} onChange={set('title')} className={inputClass} />
