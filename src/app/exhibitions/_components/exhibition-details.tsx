@@ -34,12 +34,12 @@ import { AddToCartButton } from '~/app/cart/_components/add-to-cart-button';
 import { BuyNowButton } from '~/app/cart/_components/buy-now-button';
 import { formatPrice } from '~/lib/cart/format';
 import { formatDimensions } from '~/lib/dimensions';
-import { updateArtworkImage } from '~/app/artworks/edit-provenance/_actions/update-artwork-image';
+import { prepareImageForUpload, MAX_UPLOAD_IMAGE_BYTES } from '~/lib/client-image-upload';
 import {
-  isLikelyImageFile,
-  prepareImageForUpload,
-  MAX_UPLOAD_IMAGE_BYTES,
-} from '~/lib/client-image-upload';
+  AddPhotoPlaceholder,
+  ExhibitionWorkQuickEditSheet,
+  type QuickEditWork,
+} from './exhibition-work-quick-edit';
 
 /** Visitor-side "request to reserve" settings; null when reserving is off. */
 export interface ReserveOptions {
@@ -130,8 +130,34 @@ export function ExhibitionDetails({
 
   // The show's managers open the Certificate of Show they issued for a work,
   // where they edit its photo and details; visitors see the artist's COA.
+  // Managers get a way back to the show from the certificate.
   const certificateHref = (artwork: { id: string; cosId?: string }) =>
-    `/artworks/${isOwner && artwork.cosId ? artwork.cosId : artwork.id}/certificate`;
+    isOwner
+      ? `/artworks/${artwork.cosId ?? artwork.id}/certificate?exhibition=${exhibition.id}`
+      : `/artworks/${artwork.id}/certificate`;
+
+  // Draft listings are edited in place (a sheet that steps through them).
+  const [quickEditId, setQuickEditId] = useState<string | null>(null);
+  const quickEditWorks = useMemo<QuickEditWork[]>(
+    () =>
+      isOwner
+        ? visibleArtworks
+            .filter((a) => a.status === 'draft')
+            .map((a) => ({
+              id: a.id,
+              editId: a.cosId ?? a.id,
+              title: a.title,
+              artist_name: a.artist_name,
+              creation_date: a.creation_date,
+              medium: a.medium,
+              dimensions: a.dimensions,
+              description: a.description,
+              listPriceDisplay: a.listPriceDisplay,
+              image_url: a.image_url,
+            }))
+        : [],
+    [isOwner, visibleArtworks],
+  );
 
   if (exhibition.artworks.length === 0 && !isOwner) {
     return (
@@ -390,8 +416,15 @@ export function ExhibitionDetails({
                         hasImage={Boolean(artwork.image_url?.trim())}
                         hasTitle={Boolean(artwork.title?.trim())}
                       />
-                      <Button variant="outline" size="sm" className="font-serif text-xs h-8 border-wine/25" asChild>
-                        <Link href={certificateHref(artwork)}>Edit details</Link>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="font-serif text-xs h-8 border-wine/25"
+                        onClick={() => setQuickEditId(artwork.id)}
+                      >
+                        <Pencil className="h-3 w-3 mr-1.5" />
+                        Edit details
                       </Button>
                     </div>
                   )}
@@ -412,93 +445,17 @@ export function ExhibitionDetails({
             </div>
           ))}
           </div>
+          {quickEditWorks.length > 0 && (
+            <ExhibitionWorkQuickEditSheet
+              exhibitionId={exhibition.id}
+              works={quickEditWorks}
+              openId={quickEditId}
+              onOpenIdChange={setQuickEditId}
+            />
+          )}
         </>
       )}
     </div>
-  );
-}
-
-/** No-photo tile for the show's managers: click (or drop a file) to add the work's photo. */
-function AddPhotoPlaceholder({ artworkId, title }: { artworkId: string; title: string }) {
-  const router = useRouter();
-  const inputRef = useRef<HTMLInputElement | null>(null);
-  const [uploading, startUpload] = useTransition();
-  const [dragOver, setDragOver] = useState(false);
-
-  const upload = (file: File | undefined) => {
-    if (!file) return;
-    if (!isLikelyImageFile(file)) {
-      toast.error('Please choose an image file.');
-      return;
-    }
-    console.log('[ExhibitionDetails] add photo', { artworkId });
-    startUpload(async () => {
-      try {
-        // Server Action bodies over ~4.5MB are rejected; convert + compress first.
-        const prepared = await prepareImageForUpload(file);
-        if (prepared.size > MAX_UPLOAD_IMAGE_BYTES) {
-          toast.error('Photo is too large to upload. Please choose an image under 4 MB.');
-          return;
-        }
-        const fd = new FormData();
-        fd.append('image', prepared);
-        const res = await updateArtworkImage(artworkId, fd);
-        if (!res.success) {
-          toast.error(res.error ?? 'Failed to upload photo');
-          return;
-        }
-        toast.success(
-          res.sentToArtist
-            ? `Photo added. ${res.sentToArtist} was notified and can add it to their certificate.`
-            : 'Photo added',
-        );
-        router.refresh();
-      } catch (e: unknown) {
-        console.error('[ExhibitionDetails] add photo failed', e);
-        toast.error(e instanceof Error ? e.message : 'Failed to upload photo');
-      } finally {
-        if (inputRef.current) inputRef.current.value = '';
-      }
-    });
-  };
-
-  return (
-    <button
-      type="button"
-      onClick={() => inputRef.current?.click()}
-      onDragOver={(e) => {
-        e.preventDefault();
-        setDragOver(true);
-      }}
-      onDragLeave={() => setDragOver(false)}
-      onDrop={(e) => {
-        e.preventDefault();
-        setDragOver(false);
-        upload(e.dataTransfer.files?.[0]);
-      }}
-      disabled={uploading}
-      aria-label={`Add a photo for ${title || 'this work'}`}
-      className={`w-full aspect-[4/3] flex flex-col items-center justify-center gap-2 transition-colors ${
-        dragOver ? 'bg-wine/15' : 'bg-wine/5 hover:bg-wine/10'
-      } disabled:cursor-wait`}
-    >
-      {uploading ? (
-        <Loader2 className="h-8 w-8 text-wine/50 animate-spin" />
-      ) : (
-        <ImageIcon className="h-10 w-10 text-wine/25" />
-      )}
-      <span className="inline-flex items-center gap-1.5 rounded-md border border-wine/25 bg-parchment/80 px-3 py-1.5 text-xs font-serif text-wine">
-        <Upload className="h-3.5 w-3.5" />
-        {uploading ? 'Uploading…' : 'Add photo'}
-      </span>
-      <input
-        ref={inputRef}
-        type="file"
-        accept="image/*,.heic,.heif"
-        className="hidden"
-        onChange={(e) => upload(e.target.files?.[0])}
-      />
-    </button>
   );
 }
 

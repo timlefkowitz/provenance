@@ -4,6 +4,8 @@ import { findCertificateOffer } from '~/lib/exhibition-sales/certificate-offer';
 import { computeScanStats, stripScanDetails } from '~/lib/scan-stats';
 import { loadOneCertificateViewStats } from '~/lib/load-view-stats';
 import { redirect } from 'next/navigation';
+import Link from 'next/link';
+import { ChevronLeft } from 'lucide-react';
 import { getSupabaseServerClient } from '@kit/supabase/server-client';
 import { getSupabaseServerAdminClient } from '@kit/supabase/server-admin-client';
 import { CertificateOfAuthenticity } from './_components/certificate-of-authenticity';
@@ -495,6 +497,19 @@ export default async function CertificatePage({
   }
   const exhibition = exhibitions[0] ?? null;
 
+  // Opened from an exhibition (?exhibition=<id>): offer a way straight back to it.
+  const fromExhibitionParam = resolvedSearchParams?.exhibition;
+  const fromExhibitionId =
+    user && typeof fromExhibitionParam === 'string' && /^[0-9a-f-]{36}$/i.test(fromExhibitionParam)
+      ? fromExhibitionParam
+      : null;
+  const backToExhibition = fromExhibitionId
+    ? {
+        id: fromExhibitionId,
+        title: exhibitions.find((ex) => ex.id === fromExhibitionId)?.title ?? null,
+      }
+    : null;
+
   // A Certificate of Show issued for a curator-run show (owner mode `artist`) is stamped
   // with the posting account's gallery profile; credit the curator instead. Judge by the
   // show the certificate was issued for (metadata.exhibition_id, else the poster's earliest
@@ -637,6 +652,21 @@ export default async function CertificatePage({
             ownerName={creatorInfo?.name}
             currentUserId={user?.id ?? null}
           />
+        </div>
+      )}
+      {backToExhibition && (
+        <div className="border-b border-wine/10">
+          <div className="container mx-auto max-w-5xl px-4">
+            <Link
+              href={`/exhibitions/${backToExhibition.id}`}
+              className="inline-flex min-h-11 items-center gap-1.5 font-serif text-sm text-wine hover:text-wine/80"
+            >
+              <ChevronLeft className="h-4 w-4 shrink-0" />
+              <span className="truncate">
+                Back to {backToExhibition.title ? backToExhibition.title : 'exhibition'}
+              </span>
+            </Link>
+          </div>
         </div>
       )}
       <CertificateViewRecorder artworkId={artwork.id} />
