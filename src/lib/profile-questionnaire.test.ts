@@ -57,7 +57,7 @@ describe('getSuggestedQuestions', () => {
 });
 
 describe('withAllSectionKeys', async () => {
-  const { withAllSectionKeys, DEFAULT_SECTION_ORDER } = await import('~/app/_sites/types');
+  const { withAllSectionKeys, DEFAULT_SECTION_ORDER } = await import('~/app/sites/types');
 
   it('uses the default order when nothing is saved', () => {
     expect(withAllSectionKeys(null)).toEqual(DEFAULT_SECTION_ORDER);

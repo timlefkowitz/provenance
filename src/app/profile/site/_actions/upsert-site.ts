@@ -10,15 +10,16 @@ import type {
   SiteCta,
   SiteArtworkFilters,
   SiteSectionKey,
-} from '~/app/_sites/types';
+} from '~/app/sites/types';
 import {
   DEFAULT_SECTIONS,
   DEFAULT_THEME,
   DEFAULT_ARTWORK_FILTERS,
   ORDERABLE_SECTION_KEYS,
-} from '~/app/_sites/types';
+} from '~/app/sites/types';
 import { canManageGallery } from '~/app/profiles/_actions/gallery-members';
 import { validateHandleAction } from './validate-handle';
+import { addSiteSubdomain, removeSiteSubdomain } from '~/lib/sites/vercel-domains';
 
 export type UpsertSiteInput = {
   profileId: string;
@@ -120,6 +121,13 @@ export async function upsertSiteAction(input: UpsertSiteInput): Promise<UpsertSi
       takenByOwnProfile: handleResult.takenByOwnProfile,
     };
   }
+
+  // Read the current handle so a rename of a live site can move its subdomain.
+  const { data: previousRow } = await asUntyped(client)
+    .from('profile_sites')
+    .select('handle, published_at')
+    .eq('profile_id', input.profileId)
+    .maybeSingle();
 
   const theme: SiteTheme = { ...DEFAULT_THEME, ...(input.theme ?? {}) };
   const sections: SiteSections = { ...DEFAULT_SECTIONS, ...(input.sections ?? {}) };
@@ -255,6 +263,14 @@ export async function upsertSiteAction(input: UpsertSiteInput): Promise<UpsertSi
         hint: upsertErr.hint,
       });
       return { success: false, error: upsertErr.message };
+    }
+  }
+
+  const previousHandle: string | undefined = previousRow?.handle;
+  if (previousRow?.published_at && previousHandle && previousHandle !== handleResult.normalized) {
+    const added = await addSiteSubdomain(handleResult.normalized);
+    if (added.ok) {
+      await removeSiteSubdomain(previousHandle);
     }
   }
 

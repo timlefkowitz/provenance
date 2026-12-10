@@ -3,6 +3,8 @@
  * Uses OTE (sandbox) when NODE_ENV !== 'production'.
  */
 
+import { vercelProjectDomainsUrl } from '~/lib/sites/vercel-domains';
+
 export const DOMAIN_SEARCH_TLDS = ['com', 'net', 'art', 'studio', 'gallery', 'co', 'space'] as const;
 
 export type DomainSearchResult = {
@@ -312,7 +314,7 @@ export async function registerDomainWithVercel(domain: string): Promise<boolean>
     throw new Error('Vercel domain attach is not configured');
   }
 
-  const res = await fetch(`https://api.vercel.com/v10/projects/${projectId}/domains`, {
+  const res = await fetch(vercelProjectDomainsUrl('v10'), {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,

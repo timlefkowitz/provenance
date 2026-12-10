@@ -17,8 +17,8 @@ import type {
   EditorToPreviewMessage,
   PreviewToEditorMessage,
   SiteEditOverrides,
-} from '~/app/_sites/_components/site-edit-context';
-import type { SiteSectionKey, SiteData } from '~/app/_sites/types';
+} from '~/app/sites/_components/site-edit-context';
+import type { SiteSectionKey, SiteData } from '~/app/sites/types';
 
 export type BridgeSetters = {
   setDisplayName: (v: string) => void;

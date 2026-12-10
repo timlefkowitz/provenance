@@ -36,7 +36,7 @@ type BubbleMessage = {
 /*  Routes where the bubble should be hidden                                  */
 /* -------------------------------------------------------------------------- */
 
-const HIDDEN_PREFIXES = ['/taco', '/onboarding', '/_sites', '/profile/site/preview'];
+const HIDDEN_PREFIXES = ['/taco', '/onboarding', '/sites', '/profile/site/preview'];
 
 function useIsHidden(): boolean {
   const pathname = usePathname();

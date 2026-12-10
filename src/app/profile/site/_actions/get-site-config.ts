@@ -9,14 +9,14 @@ import type {
   SiteCta,
   SiteArtworkFilters,
   SiteSectionKey,
-} from '~/app/_sites/types';
+} from '~/app/sites/types';
 import {
   DEFAULT_THEME,
   DEFAULT_SECTIONS,
   DEFAULT_ARTWORK_FILTERS,
   DEFAULT_SURFACE,
   ORDERABLE_SECTION_KEYS,
-} from '~/app/_sites/types';
+} from '~/app/sites/types';
 
 export type SiteConfig = {
   profileId: string;

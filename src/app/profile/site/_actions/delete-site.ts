@@ -3,6 +3,7 @@
 import { getSupabaseServerClient } from '@kit/supabase/server-client';
 import { isTeamProfileRole } from '~/lib/user-roles';
 import { canManageGallery } from '~/app/profiles/_actions/gallery-members';
+import { removeSiteSubdomain } from '~/lib/sites/vercel-domains';
 
 export type DeleteSiteResult =
   | { success: true }
@@ -40,6 +41,12 @@ export async function deleteSiteAction(profileId: string): Promise<DeleteSiteRes
     return { success: false, error: 'You do not have permission to delete this site' };
   }
 
+  const { data: siteRow } = await sb
+    .from('profile_sites')
+    .select('handle')
+    .eq('profile_id', profileId)
+    .maybeSingle();
+
   const { error: delErr } = await sb
     .from('profile_sites')
     .delete()
@@ -48,6 +55,10 @@ export async function deleteSiteAction(profileId: string): Promise<DeleteSiteRes
   if (delErr) {
     console.error('[Sites] deleteSiteAction failed', delErr);
     return { success: false, error: delErr.message };
+  }
+
+  if (siteRow?.handle) {
+    await removeSiteSubdomain(siteRow.handle);
   }
 
   console.log('[Sites] deleteSiteAction succeeded', { profileId });

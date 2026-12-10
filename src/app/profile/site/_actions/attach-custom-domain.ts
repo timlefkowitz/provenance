@@ -3,6 +3,7 @@
 import { asUntyped } from '~/lib/supabase-untyped';
 import { getSupabaseServerClient } from '@kit/supabase/server-client';
 import { getActiveSubscription } from '~/lib/subscription';
+import { vercelProjectDomainsUrl } from '~/lib/sites/vercel-domains';
 
 export type AttachDomainResult =
   | { success: true; verified: boolean; cnameTarget: string }
@@ -90,7 +91,7 @@ export async function attachCustomDomainAction(
 
   // Register with Vercel Domains API
   const vercelRes = await fetch(
-    `https://api.vercel.com/v10/projects/${projectId}/domains`,
+    vercelProjectDomainsUrl('v10'),
     {
       method: 'POST',
       headers: {
@@ -168,7 +169,7 @@ export async function pollCustomDomainVerification(
 
   // Check Vercel
   const res = await fetch(
-    `https://api.vercel.com/v9/projects/${projectId}/domains/${siteRow.custom_domain}`,
+    vercelProjectDomainsUrl('v9', `/${siteRow.custom_domain}`),
     { headers: { Authorization: `Bearer ${token}` } },
   );
 

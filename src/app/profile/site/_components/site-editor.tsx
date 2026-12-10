@@ -34,7 +34,7 @@ import type {
   SiteArtworkFilters,
   CertificateTypeKey,
   SiteSectionKey,
-} from '~/app/_sites/types';
+} from '~/app/sites/types';
 import {
   SITE_FONT_PAIRINGS,
   SITE_SURFACES,
@@ -47,7 +47,7 @@ import {
   DEFAULT_SECTION_ORDER,
   SECTION_LABELS,
   withAllSectionKeys,
-} from '~/app/_sites/types';
+} from '~/app/sites/types';
 import { TemplatePicker } from './template-picker';
 import { CustomDomainCard } from './custom-domain-card';
 import { AccentColorPicker } from './accent-color-picker';
@@ -55,7 +55,7 @@ import { FeaturedArtworksPicker } from './featured-artworks-picker';
 import { FeaturedExhibitionsPicker } from './featured-exhibitions-picker';
 import { listMyTags, type Tag } from '~/app/artworks/_actions/tags';
 import { ArtworkSharesManager } from './artwork-shares-manager';
-import { buildGoogleFontsUrl } from '~/app/_sites/_templates/palette';
+import { buildGoogleFontsUrl } from '~/app/sites/_templates/palette';
 import type { ManageableProfile } from '../_actions/get-manageable-profiles';
 import type { SiteConfig } from '../_actions/get-site-config';
 import { upsertSiteAction } from '../_actions/upsert-site';

@@ -14,7 +14,7 @@ import { Button } from '@kit/ui/button';
 import { Input } from '@kit/ui/input';
 import { Label } from '@kit/ui/label';
 import { Textarea } from '@kit/ui/textarea';
-import { submitArtworkInquiry } from '~/app/_sites/_actions/submit-artwork-inquiry';
+import { submitArtworkInquiry } from '~/app/sites/_actions/submit-artwork-inquiry';
 import { REPRODUCTION_USES, reproductionUseLabel } from '~/lib/rights';
 
 /**

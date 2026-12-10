@@ -12,11 +12,11 @@
  *    StandaloneSaveBar renders a floating toolbar to save changes.
  */
 
-import { useSiteEdit, SiteEditProvider, applySiteEditOverrides } from '~/app/_sites/_components/site-edit-context';
-import { renderSiteTemplate } from '~/app/_sites/_templates/render-template';
-import { SiteDesignSync } from '~/app/_sites/_components/site-design-sync';
+import { useSiteEdit, SiteEditProvider, applySiteEditOverrides } from '~/app/sites/_components/site-edit-context';
+import { renderSiteTemplate } from '~/app/sites/_templates/render-template';
+import { SiteDesignSync } from '~/app/sites/_components/site-design-sync';
 import { StandaloneSaveBar } from './standalone-save-bar';
-import type { SiteData } from '~/app/_sites/types';
+import type { SiteData } from '~/app/sites/types';
 import type { ReactNode } from 'react';
 
 function EditModeInner({
