@@ -46,6 +46,18 @@ export default async function EditProvenancePage({
     redirect('/artworks');
   }
   const isHolder = artwork.account_id === user.id;
+  // Filed under a gallery someone else owns: the holder is on its team.
+  let teamGalleryName: string | null = null;
+  if (isHolder && artwork.gallery_profile_id) {
+    const { data: gallery } = await asUntyped(getSupabaseServerAdminClient())
+      .from('user_profiles')
+      .select('user_id, name')
+      .eq('id', artwork.gallery_profile_id)
+      .maybeSingle();
+    if (gallery && gallery.user_id !== user.id) {
+      teamGalleryName = (gallery.name as string | null) || 'the gallery';
+    }
+  }
 
   // Get current exhibition for this artwork
   const [currentExhibition, connectAccount] = await Promise.all([
@@ -77,6 +89,7 @@ export default async function EditProvenancePage({
       {isHolder && (
       <ShopListingCard
         artworkId={artwork.id}
+        teamGalleryName={teamGalleryName}
         shopOpen={!!connectAccount}
         sold={!!artwork.sold_at || !!artwork.is_sold}
         initialForSale={!!artwork.for_sale}

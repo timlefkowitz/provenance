@@ -482,6 +482,11 @@ export function AddArtworkForm({
       ? managedCollections
       : [];
   const postingEntityLabel = userRole === USER_ROLES.INSTITUTION ? 'institution' : 'gallery';
+  // Posting as a gallery someone else owns: the user is on its team, so sales
+  // go through the gallery (invoices), not a shop of their own.
+  const teamGallery = postingProfiles.find(
+    (profile) => profile.id === formData.galleryProfileId && profile.user_id !== userId,
+  );
 
   // Auto-select the gallery/institution profile if there's only one
   useEffect(() => {
@@ -1977,7 +1982,12 @@ export function AddArtworkForm({
         </div>
 
         {/* Sell toggle — needs an open shop (no plan or Stripe account required) */}
-        {!sellingEnabled ? (
+        {!sellingEnabled && teamGallery ? (
+          <div className="rounded-lg border border-wine/20 bg-parchment/60 px-4 py-3 font-serif text-sm text-ink/80">
+            Selling this work for {teamGallery.name}? Send the buyer an invoice from the show. You
+            don&rsquo;t need a shop of your own.
+          </div>
+        ) : !sellingEnabled ? (
           <div className="rounded-lg border border-wine/20 bg-parchment/60 px-4 py-3 font-serif text-sm text-ink/80">
             Want to sell this work?{' '}
             <a href="/settings#shop" className="font-medium text-wine underline">

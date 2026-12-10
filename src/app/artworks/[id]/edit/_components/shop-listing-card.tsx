@@ -17,13 +17,15 @@ type Props = {
   initialForSale: boolean;
   initialPrice: number | null;
   feePercent: number;
+  /** Set when the holder filed this work under a gallery someone else owns (they're on its team). */
+  teamGalleryName?: string | null;
 };
 
 function money(cents: number) {
   return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
 }
 
-export function ShopListingCard({ artworkId, shopOpen, sold, initialForSale, initialPrice, feePercent }: Props) {
+export function ShopListingCard({ artworkId, shopOpen, sold, initialForSale, initialPrice, feePercent, teamGalleryName }: Props) {
   const [forSale, setForSale] = useState(initialForSale);
   const [price, setPrice] = useState(initialPrice ? String(initialPrice) : '');
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -52,6 +54,11 @@ export function ShopListingCard({ artworkId, shopOpen, sold, initialForSale, ini
 
       {sold ? (
         <p className="text-sm text-ink/60 font-serif">This work is sold.</p>
+      ) : !shopOpen && teamGalleryName ? (
+        <p className="text-sm font-serif text-ink/80">
+          Selling this work for {teamGalleryName}? Send the buyer an invoice from the show. You
+          don&rsquo;t need a shop of your own.
+        </p>
       ) : !shopOpen ? (
         <p className="text-sm font-serif text-ink/80">
           <Link href="/settings#shop" className="text-wine underline">Open your shop</Link> in Settings to sell

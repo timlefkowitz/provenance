@@ -152,6 +152,9 @@ export default async function SettingsPage({
             feePercent={platformFeePercent()}
             holdDays={payoutHoldDays()}
             site={shopSite}
+            teamGalleryNames={Array.from(
+              new Set(galleryProfiles.filter((p) => p.user_id !== user.id).map((p) => p.name)),
+            )}
           />
 
           <AppearanceSection />
