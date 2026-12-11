@@ -4,6 +4,10 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { getSupabaseServerClient } from '@kit/supabase/server-client';
+import {
+  resolveArtworkOperationsAccount,
+  resolveRecordOperationsAccount,
+} from '~/lib/operations/operations-access';
 import { insertProvenanceEventForOperations } from '~/lib/operations/operations-provenance';
 import { syncAcquisitionToArtwork } from '~/lib/operations/sync-acquisition-to-artwork';
 import {
@@ -99,12 +103,16 @@ export async function createAcquisition(raw: z.infer<typeof createSchema>) {
   if (!user) {
     return { success: false as const, error: 'You must be logged in.' };
   }
-  if (!(await assertArtworkOwned(client, user.id, parsed.data.artwork_id))) {
+  const ownerId = await resolveArtworkOperationsAccount(client, user.id, parsed.data.artwork_id);
+  if (!ownerId) {
+    return { success: false as const, error: 'Artwork not in your collection.' };
+  }
+  if (!(await assertArtworkOwned(client, ownerId, parsed.data.artwork_id))) {
     return { success: false as const, error: 'Artwork not in your collection.' };
   }
   const d = parsed.data;
   const row: Record<string, unknown> = {
-    account_id: user.id,
+    account_id: ownerId,
     artwork_id: d.artwork_id,
     acquisition_type: d.acquisition_type,
     seller_name: d.seller_name,
@@ -130,7 +138,7 @@ export async function createAcquisition(raw: z.infer<typeof createSchema>) {
   }
   const ap = await applySeller(
     client,
-    user.id,
+    ownerId,
     data.id as string,
     d.artwork_id,
     row.seller_email as string | null,
@@ -148,13 +156,13 @@ export async function createAcquisition(raw: z.infer<typeof createSchema>) {
       .from('acquisitions')
       .select('seller_user_id')
       .eq('id', data.id)
-      .eq('account_id', user.id)
+      .eq('account_id', ownerId)
       .maybeSingle();
     const sid = (cRow as { seller_user_id?: string } | null)?.seller_user_id ?? ap.userId;
     await notifyCounterpartyStatusActive({
       kind: 'acquisition',
       counterpartyUserId: sid ?? null,
-      ownerAccountId: user.id,
+      ownerAccountId: ownerId,
       recordId: data.id as string,
       artworkId: d.artwork_id,
       artworkTitle: ap.artworkTitle,
@@ -183,9 +191,13 @@ export async function updateAcquisition(raw: z.infer<typeof updateSchema>) {
   if (!user) {
     return { success: false as const, error: 'You must be logged in.' };
   }
+  const ownerId = await resolveRecordOperationsAccount(client, user.id, 'acquisitions', parsed.data.id);
+  if (!ownerId) {
+    return { success: false as const, error: 'Not found.' };
+  }
   const { id, ...rest } = parsed.data;
   if (rest.artwork_id) {
-    if (!(await assertArtworkOwned(client, user.id, rest.artwork_id))) {
+    if (!(await assertArtworkOwned(client, ownerId, rest.artwork_id))) {
       return { success: false as const, error: 'Artwork not in your collection.' };
     }
   }
@@ -193,7 +205,7 @@ export async function updateAcquisition(raw: z.infer<typeof updateSchema>) {
     .from('acquisitions')
     .select('id, status, artwork_id, seller_name, seller_email, seller_user_id, acquisition_type, acquisition_date, accession_number')
     .eq('id', id)
-    .eq('account_id', user.id)
+    .eq('account_id', ownerId)
     .maybeSingle();
   if (pErr) {
     console.error('[Operations/acquisitions] load prior', pErr);
@@ -225,7 +237,7 @@ export async function updateAcquisition(raw: z.infer<typeof updateSchema>) {
     .from('acquisitions')
     .update(patch)
     .eq('id', id)
-    .eq('account_id', user.id);
+    .eq('account_id', ownerId);
   if (uErr) {
     console.error('[Operations/acquisitions] update', uErr);
     return { success: false as const, error: 'Could not update.' };
@@ -242,7 +254,7 @@ export async function updateAcquisition(raw: z.infer<typeof updateSchema>) {
       seller_name: rest.seller_name ?? p0.seller_name,
       accession_number: rest.accession_number !== undefined ? rest.accession_number || null : p0.accession_number,
     });
-    const info = await applySeller(client, user.id, id, artId, newEmail, {
+    const info = await applySeller(client, ownerId, id, artId, newEmail, {
       seller_email: p0.seller_email ?? null,
       seller_user_id: p0.seller_user_id ?? null,
     }, rest.seller_name as string | null | undefined);
@@ -256,7 +268,7 @@ export async function updateAcquisition(raw: z.infer<typeof updateSchema>) {
       await notifyCounterpartyStatusActive({
         kind: 'acquisition',
         counterpartyUserId: sid ?? null,
-        ownerAccountId: user.id,
+        ownerAccountId: ownerId,
         recordId: id,
         artworkId: artId,
         artworkTitle: info.artworkTitle,
@@ -285,11 +297,15 @@ export async function deleteAcquisition(id: string) {
   if (!user) {
     return { success: false as const, error: 'You must be logged in.' };
   }
+  const ownerId = await resolveRecordOperationsAccount(client, user.id, 'acquisitions', id);
+  if (!ownerId) {
+    return { success: false as const, error: 'Not found.' };
+  }
   const { error } = await client
     .from('acquisitions')
     .delete()
     .eq('id', id)
-    .eq('account_id', user.id);
+    .eq('account_id', ownerId);
   if (error) {
     return { success: false as const, error: 'Could not delete.' };
   }
@@ -305,11 +321,15 @@ export async function duplicateAcquisition(id: string) {
   if (!user) {
     return { success: false as const, error: 'You must be logged in.' };
   }
+  const ownerId = await resolveRecordOperationsAccount(client, user.id, 'acquisitions', id);
+  if (!ownerId) {
+    return { success: false as const, error: 'Not found.' };
+  }
   const { data: row, error } = await client
     .from('acquisitions')
     .select('*')
     .eq('id', id)
-    .eq('account_id', user.id)
+    .eq('account_id', ownerId)
     .maybeSingle();
   if (error || !row) {
     return { success: false as const, error: 'Not found.' };
@@ -317,7 +337,7 @@ export async function duplicateAcquisition(id: string) {
   const { data: created, error: ins } = await client
     .from('acquisitions')
     .insert({
-      account_id: user.id,
+      account_id: ownerId,
       artwork_id: row.artwork_id,
       acquisition_type: row.acquisition_type,
       seller_name: row.seller_name,
@@ -339,7 +359,7 @@ export async function duplicateAcquisition(id: string) {
   }
   await applySeller(
     client,
-    user.id,
+    ownerId,
     created.id as string,
     row.artwork_id as string,
     row.seller_email as string | null,

@@ -6,11 +6,15 @@ import { getSupabaseServerAdminClient } from '@kit/supabase/server-admin-client'
 import { asUntyped } from '~/lib/supabase-untyped';
 import { getConnectAccount } from '~/lib/stripe-connect';
 import { getStripeClient } from '~/lib/payouts/seller-payouts';
+import { canActForAccount } from '~/lib/operations/operations-access';
 
 type Result = { ok: true } | { ok: false; error: string };
 
 /**
- * List or unlist a work in the owner's shop and set its price. Creates a new
+ * List or unlist a work in the holder's shop and set its price. The holder or
+ * a member of their gallery / institution team may do it; either way the sale
+ * pays out to the holder's Connect account (checkout uses artwork.account_id),
+ * never to the team member. Creates a new
  * Stripe Price when the price changes (Stripe prices are immutable), reusing
  * the work's Stripe Product when it has one.
  */
@@ -32,7 +36,12 @@ export async function updateShopListing(input: {
     .select('id, account_id, title, image_url, sale_price, stripe_product_id, stripe_price_id, sold_at')
     .eq('id', input.artworkId)
     .maybeSingle();
-  if (!artwork || artwork.account_id !== user.id) return { ok: false, error: 'Only the owner can list this work.' };
+  if (!artwork || !(await canActForAccount(user.id, artwork.account_id as string))) {
+    return { ok: false, error: 'Only the owner or their gallery team can list this work.' };
+  }
+  const sellerId = artwork.account_id as string;
+  const listedByTeam = sellerId !== user.id;
+  console.log('[ArtworkSale] updateShopListing authorized', { artworkId: artwork.id, listedByTeam });
   if (artwork.sold_at && input.forSale) return { ok: false, error: 'This work is already sold.' };
 
   if (!input.forSale) {
@@ -42,8 +51,13 @@ export async function updateShopListing(input: {
     return { ok: true };
   }
 
-  if (!(await getConnectAccount(user.id))) {
-    return { ok: false, error: 'Open your shop in Settings first.' };
+  if (!(await getConnectAccount(sellerId))) {
+    return {
+      ok: false,
+      error: listedByTeam
+        ? 'The gallery owner needs to open the shop in Settings first.'
+        : 'Open your shop in Settings first.',
+    };
   }
 
   const amountCents = Math.round((input.priceUsd ?? 0) * 100);
@@ -65,7 +79,7 @@ export async function updateShopListing(input: {
         const product = await stripe.products.create({
           name: artwork.title as string,
           images: artwork.image_url ? [artwork.image_url as string] : [],
-          metadata: { artwork_id: artwork.id as string, seller_user_id: user.id },
+          metadata: { artwork_id: artwork.id as string, seller_user_id: sellerId, listed_by_user_id: user.id },
         });
         stripeProductId = product.id;
       }

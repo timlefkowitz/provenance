@@ -5,6 +5,10 @@ import { asUntyped } from '~/lib/supabase-untyped';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { getSupabaseServerClient } from '@kit/supabase/server-client';
+import {
+  resolveArtworkOperationsAccount,
+  resolveRecordOperationsAccount,
+} from '~/lib/operations/operations-access';
 import { getSupabaseServerAdminClient } from '@kit/supabase/server-admin-client';
 
 const CONDITION_REPORTS_BUCKET = 'condition-reports';
@@ -206,12 +210,16 @@ export async function createConditionReport(raw: z.infer<typeof createSchema>) {
   if (!user) {
     return { success: false as const, error: 'You must be logged in.' };
   }
-  const ok = await assertArtworkOwned(client, user.id, parsed.data.artwork_id);
+  const ownerId = await resolveArtworkOperationsAccount(client, user.id, parsed.data.artwork_id);
+  if (!ownerId) {
+    return { success: false as const, error: 'Artwork not in your collection.' };
+  }
+  const ok = await assertArtworkOwned(client, ownerId, parsed.data.artwork_id);
   if (!ok) {
     return { success: false as const, error: 'Artwork not in your collection.' };
   }
-  const loanOk = await assertOptionalLoan(client, user.id, parsed.data.loan_agreement_id);
-  const conOk = await assertOptionalConsignment(client, user.id, parsed.data.consignment_id);
+  const loanOk = await assertOptionalLoan(client, ownerId, parsed.data.loan_agreement_id);
+  const conOk = await assertOptionalConsignment(client, ownerId, parsed.data.consignment_id);
   if (!loanOk || !conOk) {
     return { success: false as const, error: 'Invalid loan or consignment link.' };
   }
@@ -219,7 +227,7 @@ export async function createConditionReport(raw: z.infer<typeof createSchema>) {
   const { data, error } = await asUntyped(client)
     .from('condition_reports')
     .insert({
-      account_id: user.id,
+      account_id: ownerId,
       artwork_id: parsed.data.artwork_id,
       loan_agreement_id: parsed.data.loan_agreement_id || null,
       consignment_id: parsed.data.consignment_id || null,
@@ -253,21 +261,25 @@ export async function updateConditionReport(raw: z.infer<typeof updateSchema>) {
   if (!user) {
     return { success: false as const, error: 'You must be logged in.' };
   }
+  const ownerId = await resolveRecordOperationsAccount(client, user.id, 'condition_reports', parsed.data.id);
+  if (!ownerId) {
+    return { success: false as const, error: 'Not found.' };
+  }
   const { id, ...rest } = parsed.data;
   if (rest.artwork_id) {
-    const aok = await assertArtworkOwned(client, user.id, rest.artwork_id);
+    const aok = await assertArtworkOwned(client, ownerId, rest.artwork_id);
     if (!aok) {
       return { success: false as const, error: 'Artwork not in your collection.' };
     }
   }
   if (rest.loan_agreement_id) {
-    const l = await assertOptionalLoan(client, user.id, rest.loan_agreement_id);
+    const l = await assertOptionalLoan(client, ownerId, rest.loan_agreement_id);
     if (!l) {
       return { success: false as const, error: 'Invalid loan link.' };
     }
   }
   if (rest.consignment_id) {
-    const c = await assertOptionalConsignment(client, user.id, rest.consignment_id);
+    const c = await assertOptionalConsignment(client, ownerId, rest.consignment_id);
     if (!c) {
       return { success: false as const, error: 'Invalid consignment link.' };
     }
@@ -289,7 +301,7 @@ export async function updateConditionReport(raw: z.infer<typeof updateSchema>) {
     .from('condition_reports')
     .update(patch)
     .eq('id', id)
-    .eq('account_id', user.id);
+    .eq('account_id', ownerId);
   if (error) {
     console.error('[Operations/condition-reports] update', error);
     return { success: false as const, error: 'Could not update report.' };
@@ -306,11 +318,15 @@ export async function deleteConditionReport(id: string) {
   if (!user) {
     return { success: false as const, error: 'You must be logged in.' };
   }
+  const ownerId = await resolveRecordOperationsAccount(client, user.id, 'condition_reports', id);
+  if (!ownerId) {
+    return { success: false as const, error: 'Not found.' };
+  }
   const { error } = await asUntyped(client)
     .from('condition_reports')
     .delete()
     .eq('id', id)
-    .eq('account_id', user.id);
+    .eq('account_id', ownerId);
   if (error) {
     console.error('[Operations/condition-reports] delete', error);
     return { success: false as const, error: 'Could not delete report.' };

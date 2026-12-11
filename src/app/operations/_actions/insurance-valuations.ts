@@ -4,6 +4,10 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { getSupabaseServerClient } from '@kit/supabase/server-client';
+import {
+  resolveArtworkOperationsAccount,
+  resolveRecordOperationsAccount,
+} from '~/lib/operations/operations-access';
 import { insertProvenanceEventForOperations } from '~/lib/operations/operations-provenance';
 import {
   notifyCounterpartyStatusActive,
@@ -122,12 +126,16 @@ export async function createInsuranceValuation(raw: z.infer<typeof createSchema>
   if (!user) {
     return { success: false as const, error: 'You must be logged in.' };
   }
-  if (!(await assertArtworkOwned(client, user.id, parsed.data.artwork_id))) {
+  const ownerId = await resolveArtworkOperationsAccount(client, user.id, parsed.data.artwork_id);
+  if (!ownerId) {
+    return { success: false as const, error: 'Artwork not in your collection.' };
+  }
+  if (!(await assertArtworkOwned(client, ownerId, parsed.data.artwork_id))) {
     return { success: false as const, error: 'Artwork not in your collection.' };
   }
   const d = parsed.data;
   const row: Record<string, unknown> = {
-    account_id: user.id,
+    account_id: ownerId,
     artwork_id: d.artwork_id,
     policy_number: d.policy_number || null,
     insurer_name: d.insurer_name,
@@ -154,7 +162,7 @@ export async function createInsuranceValuation(raw: z.infer<typeof createSchema>
   }
   const ap = await applyInsuranceCounterparties(
     client,
-    user.id,
+    ownerId,
     data.id as string,
     d.artwork_id,
     row.insurer_contact_email as string | null,
@@ -168,13 +176,13 @@ export async function createInsuranceValuation(raw: z.infer<typeof createSchema>
       .from('insurance_valuations')
       .select('insurer_user_id')
       .eq('id', data.id)
-      .eq('account_id', user.id)
+      .eq('account_id', ownerId)
       .maybeSingle();
     const iid = (cRow as { insurer_user_id?: string } | null)?.insurer_user_id ?? ap.insurerUserId;
     await notifyCounterpartyStatusActive({
       kind: 'insurance',
       counterpartyUserId: iid ?? null,
-      ownerAccountId: user.id,
+      ownerAccountId: ownerId,
       recordId: data.id as string,
       artworkId: d.artwork_id,
       artworkTitle: ap.artworkTitle,
@@ -203,9 +211,13 @@ export async function updateInsuranceValuation(raw: z.infer<typeof updateSchema>
   if (!user) {
     return { success: false as const, error: 'You must be logged in.' };
   }
+  const ownerId = await resolveRecordOperationsAccount(client, user.id, 'insurance_valuations', parsed.data.id);
+  if (!ownerId) {
+    return { success: false as const, error: 'Not found.' };
+  }
   const { id, ...rest } = parsed.data;
   if (rest.artwork_id) {
-    if (!(await assertArtworkOwned(client, user.id, rest.artwork_id))) {
+    if (!(await assertArtworkOwned(client, ownerId, rest.artwork_id))) {
       return { success: false as const, error: 'Artwork not in your collection.' };
     }
   }
@@ -215,7 +227,7 @@ export async function updateInsuranceValuation(raw: z.infer<typeof updateSchema>
       'id, status, artwork_id, insurer_name, insurer_contact_email, insurer_user_id, appraiser_name, appraiser_email, appraiser_user_id',
     )
     .eq('id', id)
-    .eq('account_id', user.id)
+    .eq('account_id', ownerId)
     .maybeSingle();
   if (pErr) {
     console.error('[Operations/insurance] load prior', pErr);
@@ -248,7 +260,7 @@ export async function updateInsuranceValuation(raw: z.infer<typeof updateSchema>
     .from('insurance_valuations')
     .update(patch)
     .eq('id', id)
-    .eq('account_id', user.id);
+    .eq('account_id', ownerId);
   if (uErr) {
     console.error('[Operations/insurance] update', uErr);
     return { success: false as const, error: 'Could not update.' };
@@ -269,7 +281,7 @@ export async function updateInsuranceValuation(raw: z.infer<typeof updateSchema>
   if (artId) {
     const info = await applyInsuranceCounterparties(
       client,
-      user.id,
+      ownerId,
       id,
       artId,
       newIns,
@@ -293,7 +305,7 @@ export async function updateInsuranceValuation(raw: z.infer<typeof updateSchema>
       await notifyCounterpartyStatusActive({
         kind: 'insurance',
         counterpartyUserId: iid ?? null,
-        ownerAccountId: user.id,
+        ownerAccountId: ownerId,
         recordId: id,
         artworkId: artId,
         artworkTitle: info.artworkTitle,
@@ -329,11 +341,15 @@ export async function deleteInsuranceValuation(id: string) {
   if (!user) {
     return { success: false as const, error: 'You must be logged in.' };
   }
+  const ownerId = await resolveRecordOperationsAccount(client, user.id, 'insurance_valuations', id);
+  if (!ownerId) {
+    return { success: false as const, error: 'Not found.' };
+  }
   const { error } = await client
     .from('insurance_valuations')
     .delete()
     .eq('id', id)
-    .eq('account_id', user.id);
+    .eq('account_id', ownerId);
   if (error) {
     return { success: false as const, error: 'Could not delete.' };
   }
@@ -349,11 +365,15 @@ export async function duplicateInsuranceValuation(id: string) {
   if (!user) {
     return { success: false as const, error: 'You must be logged in.' };
   }
+  const ownerId = await resolveRecordOperationsAccount(client, user.id, 'insurance_valuations', id);
+  if (!ownerId) {
+    return { success: false as const, error: 'Not found.' };
+  }
   const { data: row, error } = await client
     .from('insurance_valuations')
     .select('*')
     .eq('id', id)
-    .eq('account_id', user.id)
+    .eq('account_id', ownerId)
     .maybeSingle();
   if (error || !row) {
     return { success: false as const, error: 'Not found.' };
@@ -361,7 +381,7 @@ export async function duplicateInsuranceValuation(id: string) {
   const { data: created, error: ins } = await client
     .from('insurance_valuations')
     .insert({
-      account_id: user.id,
+      account_id: ownerId,
       artwork_id: row.artwork_id,
       policy_number: row.policy_number,
       insurer_name: row.insurer_name,
@@ -385,7 +405,7 @@ export async function duplicateInsuranceValuation(id: string) {
   }
   await applyInsuranceCounterparties(
     client,
-    user.id,
+    ownerId,
     created.id as string,
     row.artwork_id as string,
     row.insurer_contact_email as string | null,

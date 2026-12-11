@@ -5,6 +5,7 @@ import { EditProvenanceForm } from './_components/edit-provenance-form';
 import { getSupabaseServerAdminClient } from '@kit/supabase/server-admin-client';
 import { cosApprovingArtistId } from '~/lib/certificate-claims/cos-approval';
 import { canEditGalleryArtworks } from '~/app/profiles/_actions/gallery-members';
+import { canActForAccount } from '~/lib/operations/operations-access';
 import { EditorialPageHeader } from '~/components/editorial-form';
 import { getArtworkExhibition } from '../../[id]/certificate/_actions/get-artwork-exhibition';
 import { ShopListingCard } from './_components/shop-listing-card';
@@ -46,6 +47,18 @@ export default async function EditProvenancePage({
     redirect('/artworks');
   }
   const isHolder = artwork.account_id === user.id;
+  // The holder's gallery / institution team can list it too; the sale still
+  // pays out to the holder's shop.
+  const canList = isHolder || (await canActForAccount(user.id, artwork.account_id));
+  let sellerName: string | null = null;
+  if (canList && !isHolder) {
+    const { data: seller } = await asUntyped(getSupabaseServerAdminClient())
+      .from('accounts')
+      .select('name')
+      .eq('id', artwork.account_id)
+      .maybeSingle();
+    sellerName = (seller?.name as string | undefined) || 'the gallery';
+  }
   // Filed under a gallery someone else owns: the holder is on its team.
   let teamGalleryName: string | null = null;
   if (isHolder && artwork.gallery_profile_id) {
@@ -62,7 +75,7 @@ export default async function EditProvenancePage({
   // Get current exhibition for this artwork
   const [currentExhibition, connectAccount] = await Promise.all([
     getArtworkExhibition(id),
-    getConnectAccount(user.id),
+    getConnectAccount(artwork.account_id),
   ]);
 
   // A Certificate of Show issued from an artist's CoA: the artist is told about
@@ -86,9 +99,10 @@ export default async function EditProvenancePage({
         description={<>Update the details and provenance for <span className="text-editorial-ink">“{artwork.title}”</span>.</>}
       />
 
-      {isHolder && (
+      {canList && (
       <ShopListingCard
         artworkId={artwork.id}
+        sellerName={sellerName}
         teamGalleryName={teamGalleryName}
         shopOpen={!!connectAccount}
         sold={!!artwork.sold_at || !!artwork.is_sold}

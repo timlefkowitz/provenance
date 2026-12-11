@@ -55,20 +55,32 @@ async function signInWithAppleNative(credentials: SignInWithOAuthCredentials): P
     const code = nativeAuthErrorCode(err);
     if (code === 'UNIMPLEMENTED') return false;
     if (code === 'canceled') return true;
-    console.error('[NativeOAuth] Sign in with Apple failed', err);
-    throw 'Sign in with Apple failed. Please try again.';
+    // e.g. ASAuthorizationError 1000 when the device isn't signed in to an
+    // Apple ID: the web flow (in this WebView) still works, so use it rather
+    // than leaving the user at an error.
+    console.error('[NativeOAuth] Sign in with Apple failed, falling back to web flow', err);
+    return false;
   }
 
-  const res = await fetch('/auth/native-apple', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...result, nonce: rawNonce, next: nextParam(credentials) }),
-  });
-  const body = (await res.json().catch(() => ({}))) as { redirectTo?: string; error?: string };
+  let res: Response;
+  let body: { redirectTo?: string; error?: string };
+  try {
+    res = await fetch('/auth/native-apple', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...result, nonce: rawNonce, next: nextParam(credentials) }),
+    });
+    body = (await res.json().catch(() => ({}))) as typeof body;
+  } catch (err) {
+    console.error('[NativeOAuth] /auth/native-apple unreachable, falling back to web flow', err);
+    return false;
+  }
 
   if (!res.ok || !body.redirectTo) {
-    console.error('[NativeOAuth] /auth/native-apple failed', { status: res.status, error: body.error });
-    throw body.error ?? 'Sign in with Apple failed. Please try again.';
+    // Token rejected server-side (audience, nonce, expiry…): the web flow
+    // doesn't depend on the native token, so let it take over.
+    console.error('[NativeOAuth] /auth/native-apple failed, falling back to web flow', { status: res.status, error: body.error });
+    return false;
   }
 
   window.location.assign(body.redirectTo);

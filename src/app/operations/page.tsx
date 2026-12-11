@@ -3,8 +3,9 @@ import { asUntyped } from '~/lib/supabase-untyped';
 import { listMySaleInvoices } from '~/app/exhibitions/_actions/exhibition-invoices';
 import { redirect } from 'next/navigation';
 import { getSupabaseServerClient } from '@kit/supabase/server-client';
-import { getActiveSubscription } from '~/lib/subscription';
+import { getActiveSubscription, hasWhiteLabelWebsiteAccess } from '~/lib/subscription';
 import { OperationsPageContent } from './_components/operations-page-content';
+import { getOperationsAccountIds } from '~/lib/operations/operations-access';
 
 export const metadata = {
   title: 'Operations | Provenance',
@@ -278,8 +279,14 @@ export default async function OperationsPage() {
     redirect('/auth/sign-in');
   }
 
-  const subscription = await getActiveSubscription(user.id);
-  if (!subscription) {
+  // The user's own records plus those of every gallery / institution team
+  // they're on. A team member works under the gallery's plan.
+  const accountIds = await getOperationsAccountIds(user.id);
+  // Other accounts' plans aren't readable with the session client (own-row RLS).
+  const hasPlan =
+    !!(await getActiveSubscription(user.id)) ||
+    (await Promise.all(accountIds.filter((id) => id !== user.id).map(hasWhiteLabelWebsiteAccess))).some(Boolean);
+  if (!hasPlan) {
     redirect('/subscription?upgrade=1');
   }
 
@@ -326,7 +333,7 @@ export default async function OperationsPage() {
         artwork:artworks(id, title)
       `,
       )
-      .eq('account_id', user.id)
+      .in('account_id', accountIds)
       .order('created_at', { ascending: false }),
     asUntyped(client)
       .from('invoices')
@@ -350,7 +357,7 @@ export default async function OperationsPage() {
         invoice_line_items(id, description, quantity, unit_amount_cents, sort_order)
       `,
       )
-      .eq('account_id', user.id)
+      .in('account_id', accountIds)
       .order('created_at', { ascending: false }),
     asUntyped(client)
       .from('artworks')
@@ -365,7 +372,7 @@ export default async function OperationsPage() {
         )
       `,
       )
-      .eq('account_id', user.id)
+      .in('account_id', accountIds)
       .order('title'),
     asUntyped(client)
       .from('consignments')
@@ -393,7 +400,7 @@ export default async function OperationsPage() {
         artwork:artworks(id, title)
       `,
       )
-      .eq('account_id', user.id)
+      .in('account_id', accountIds)
       .order('created_at', { ascending: false }),
     asUntyped(client)
       .from('condition_reports')
@@ -414,7 +421,7 @@ export default async function OperationsPage() {
         artwork:artworks(id, title)
       `,
       )
-      .eq('account_id', user.id)
+      .in('account_id', accountIds)
       .order('created_at', { ascending: false })
       .limit(200),
     asUntyped(client)
@@ -444,7 +451,7 @@ export default async function OperationsPage() {
         artwork:artworks(id, title)
       `,
       )
-      .eq('account_id', user.id)
+      .in('account_id', accountIds)
       .order('created_at', { ascending: false }),
     asUntyped(client)
       .from('insurance_valuations')
@@ -474,7 +481,7 @@ export default async function OperationsPage() {
         artwork:artworks(id, title)
       `,
       )
-      .eq('account_id', user.id)
+      .in('account_id', accountIds)
       .order('created_at', { ascending: false }),
     asUntyped(client)
       .from('acquisitions')
@@ -501,7 +508,7 @@ export default async function OperationsPage() {
         artwork:artworks(id, title)
       `,
       )
-      .eq('account_id', user.id)
+      .in('account_id', accountIds)
       .order('created_at', { ascending: false }),
     asUntyped(client)
       .from('exhibition_object_plans')
@@ -533,7 +540,7 @@ export default async function OperationsPage() {
         exhibition:exhibitions(id, title, start_date, end_date)
       `,
       )
-      .eq('account_id', user.id)
+      .in('account_id', accountIds)
       .order('created_at', { ascending: false }),
     asUntyped(client)
       .from('artwork_locations')
@@ -558,7 +565,7 @@ export default async function OperationsPage() {
         artwork:artworks(id, title)
       `,
       )
-      .eq('account_id', user.id)
+      .in('account_id', accountIds)
       .order('created_at', { ascending: false }),
     asUntyped(client)
       .from('vendors')
@@ -580,12 +587,12 @@ export default async function OperationsPage() {
         updated_at
       `,
       )
-      .eq('account_id', user.id)
+      .in('account_id', accountIds)
       .order('created_at', { ascending: false }),
     asUntyped(client)
       .from('exhibitions')
       .select('id, title, start_date, end_date, location')
-      .eq('gallery_id', user.id)
+      .in('gallery_id', accountIds)
       .order('start_date', { ascending: false })
       .limit(200),
   ]);

@@ -3,6 +3,7 @@
 import { getSupabaseServerClient } from '@kit/supabase/server-client';
 import { asUntyped } from '~/lib/supabase-untyped';
 import { revalidatePath } from 'next/cache';
+import { canActForAccount } from '~/lib/operations/operations-access';
 
 export type Tag = {
   id: string;
@@ -18,17 +19,40 @@ function slugify(name: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
-export async function listMyTags(): Promise<Tag[]> {
+/**
+ * Whose tag list to use: the artwork holder's when one is given and the user
+ * is that holder or on their gallery / institution team (so the team shares the
+ * gallery's tags), otherwise the user's own. Null when not allowed.
+ */
+async function resolveTagAccount(
+  client: ReturnType<typeof asUntyped>,
+  userId: string,
+  artworkId?: string | null,
+): Promise<string | null> {
+  if (!artworkId) return userId;
+  const { data: artwork } = await client
+    .from('artworks')
+    .select('account_id')
+    .eq('id', artworkId)
+    .maybeSingle();
+  const accountId = (artwork?.account_id as string | undefined) ?? null;
+  return (await canActForAccount(userId, accountId)) ? accountId : null;
+}
+
+export async function listMyTags(artworkId?: string | null): Promise<Tag[]> {
   const client = asUntyped(getSupabaseServerClient());
   const {
     data: { user },
   } = await client.auth.getUser();
   if (!user) return [];
 
+  const accountId = await resolveTagAccount(client, user.id, artworkId);
+  if (!accountId) return [];
+
   const { data, error } = await client
     .from('tags')
     .select('id, name, slug')
-    .eq('account_id', user.id)
+    .eq('account_id', accountId)
     .order('name', { ascending: true });
 
   if (error) {
@@ -39,7 +63,10 @@ export async function listMyTags(): Promise<Tag[]> {
   return data ?? [];
 }
 
-export async function createTag(name: string): Promise<{ success: boolean; tag?: Tag; error?: string }> {
+export async function createTag(
+  name: string,
+  artworkId?: string | null,
+): Promise<{ success: boolean; tag?: Tag; error?: string }> {
   const trimmed = name.trim();
   if (!trimmed) {
     return { success: false, error: 'Tag name is required' };
@@ -53,9 +80,14 @@ export async function createTag(name: string): Promise<{ success: boolean; tag?:
     return { success: false, error: 'You must be signed in' };
   }
 
+  const accountId = await resolveTagAccount(client, user.id, artworkId);
+  if (!accountId) {
+    return { success: false, error: 'Artwork not found' };
+  }
+
   const { data, error } = await client
     .from('tags')
-    .insert({ account_id: user.id, name: trimmed, slug: slugify(trimmed) })
+    .insert({ account_id: accountId, name: trimmed, slug: slugify(trimmed) })
     .select('id, name, slug')
     .single();
 
@@ -65,7 +97,7 @@ export async function createTag(name: string): Promise<{ success: boolean; tag?:
       const { data: existing } = await client
         .from('tags')
         .select('id, name, slug')
-        .eq('account_id', user.id)
+        .eq('account_id', accountId)
         .ilike('name', trimmed)
         .maybeSingle();
       if (existing) {
@@ -115,11 +147,22 @@ export async function setArtworkTags(
     .eq('id', artworkId)
     .single();
 
-  if (artworkError || !artwork || artwork.account_id !== user.id) {
+  // The holder or their gallery / institution team may tag it.
+  if (artworkError || !artwork || !(await canActForAccount(user.id, artwork.account_id))) {
     return { success: false, error: 'Artwork not found' };
   }
 
-  const dedupedTagIds = Array.from(new Set(tagIds)).slice(0, 24);
+  let dedupedTagIds = Array.from(new Set(tagIds)).slice(0, 24);
+  if (dedupedTagIds.length > 0) {
+    // Only the holder's own tags can go on the work.
+    const { data: ownTags } = await client
+      .from('tags')
+      .select('id')
+      .eq('account_id', artwork.account_id)
+      .in('id', dedupedTagIds);
+    const allowed = new Set((ownTags ?? []).map((t: { id: string }) => t.id));
+    dedupedTagIds = dedupedTagIds.filter((id) => allowed.has(id));
+  }
 
   const { error: deleteError } = await client.from('artwork_tags').delete().eq('artwork_id', artworkId);
   if (deleteError) {
