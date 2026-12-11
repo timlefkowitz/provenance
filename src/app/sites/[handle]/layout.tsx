@@ -32,7 +32,7 @@ export async function generateMetadata({
 }
 
 /**
- * Chromeless layout for creator sites at <handle>.provenance.app.
+ * Chromeless layout for creator sites at <handle>.provenance.guru.
  * Deliberately omits Navigation, TrialBanner, analytics, and all platform chrome.
  * Pages under this layout are fully public — no Supabase session refresh.
  */
@@ -56,21 +56,16 @@ export default async function SiteLayout({
     ? `https://${site.custom_domain}`
     : `https://${handle}.${rootDomain}`;
 
+  // The root layout owns <html>/<body> (and renders no platform chrome when
+  // middleware marks the request as a creator site), so this is a plain wrapper.
   return (
-    <html lang="en" suppressHydrationWarning>
-      <head>
-        <link rel="canonical" href={canonicalUrl} />
-        <SiteFontStyles fontPairingKey={site.theme.font_pairing} />
-      </head>
-      <body
-        className="antialiased overflow-x-hidden"
-        style={accentVar}
-      >
-        {!site.is_white_label && <ProvenanceSiteBar />}
-        {children}
-        {!site.is_white_label && <PoweredByProvenanceFooter />}
-      </body>
-    </html>
+    <div className="antialiased overflow-x-hidden" style={accentVar}>
+      <link rel="canonical" href={canonicalUrl} />
+      <SiteFontStyles fontPairingKey={site.theme.font_pairing} />
+      {!site.is_white_label && <ProvenanceSiteBar />}
+      {children}
+      {!site.is_white_label && <PoweredByProvenanceFooter />}
+    </div>
   );
 }
 

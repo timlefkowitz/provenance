@@ -5,6 +5,10 @@ import { asUntyped } from '~/lib/supabase-untyped';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { getSupabaseServerClient } from '@kit/supabase/server-client';
+import {
+  resolveArtworkOperationsAccount,
+  resolveRecordOperationsAccount,
+} from '~/lib/operations/operations-access';
 import { getSupabaseServerAdminClient } from '@kit/supabase/server-admin-client';
 import { insertProvenanceEventForOperations } from '~/lib/operations/operations-provenance';
 import { recordSale } from '~/lib/sales/record-sale';
@@ -112,12 +116,16 @@ export async function createConsignment(raw: z.infer<typeof createSchema>) {
   if (!user) {
     return { success: false as const, error: 'You must be logged in.' };
   }
-  const ok = await assertArtworkOwned(client, user.id, parsed.data.artwork_id);
+  const ownerId = await resolveArtworkOperationsAccount(client, user.id, parsed.data.artwork_id);
+  if (!ownerId) {
+    return { success: false as const, error: 'Artwork not in your collection.' };
+  }
+  const ok = await assertArtworkOwned(client, ownerId, parsed.data.artwork_id);
   if (!ok) {
     return { success: false as const, error: 'Artwork not found or not in your collection.' };
   }
   const row = {
-    account_id: user.id,
+    account_id: ownerId,
     artwork_id: parsed.data.artwork_id,
     consignee_name: parsed.data.consignee_name,
     consignee_email: parsed.data.consignee_email || null,
@@ -140,7 +148,7 @@ export async function createConsignment(raw: z.infer<typeof createSchema>) {
   }
   await applyConsignmentCounterpartyLinks(
     client,
-    user.id,
+    ownerId,
     data.id as string,
     parsed.data.artwork_id,
     row.consignee_email,
@@ -166,9 +174,13 @@ export async function updateConsignment(raw: z.infer<typeof updateSchema>) {
   if (!user) {
     return { success: false as const, error: 'You must be logged in.' };
   }
+  const ownerId = await resolveRecordOperationsAccount(client, user.id, 'consignments', parsed.data.id);
+  if (!ownerId) {
+    return { success: false as const, error: 'Not found.' };
+  }
   const { id, ...rest } = parsed.data;
   if (rest.artwork_id) {
-    const aok = await assertArtworkOwned(client, user.id, rest.artwork_id);
+    const aok = await assertArtworkOwned(client, ownerId, rest.artwork_id);
     if (!aok) {
       return { success: false as const, error: 'Artwork not found or not in your collection.' };
     }
@@ -178,7 +190,7 @@ export async function updateConsignment(raw: z.infer<typeof updateSchema>) {
     .from('consignments')
     .select('id, status, artwork_id, consignee_name, end_date, consignee_email, consignee_user_id')
     .eq('id', id)
-    .eq('account_id', user.id)
+    .eq('account_id', ownerId)
     .maybeSingle();
   if (priorErr) {
     console.error('[Operations/consignments] load prior failed', priorErr);
@@ -210,7 +222,7 @@ export async function updateConsignment(raw: z.infer<typeof updateSchema>) {
     .from('consignments')
     .update(patch)
     .eq('id', id)
-    .eq('account_id', user.id);
+    .eq('account_id', ownerId);
 
   if (error) {
     console.error('[Operations/consignments] update failed', error);
@@ -236,7 +248,7 @@ export async function updateConsignment(raw: z.infer<typeof updateSchema>) {
   if (artId) {
     const cInfo = await applyConsignmentCounterpartyLinks(
       client,
-      user.id,
+      ownerId,
       id,
       artId,
       newConsigneeEmail,
@@ -252,7 +264,7 @@ export async function updateConsignment(raw: z.infer<typeof updateSchema>) {
       await notifyCounterpartyStatusActive({
         kind: 'consignment',
         counterpartyUserId: cInfo.consigneeUserId,
-        ownerAccountId: user.id,
+        ownerAccountId: ownerId,
         recordId: id,
         artworkId: artId,
         artworkTitle: cInfo.artworkTitle,
@@ -317,17 +329,21 @@ export async function duplicateConsignment(consignmentId: string) {
   if (!user) {
     return { success: false as const, error: 'You must be logged in.' };
   }
+  const ownerId = await resolveRecordOperationsAccount(client, user.id, 'consignments', consignmentId);
+  if (!ownerId) {
+    return { success: false as const, error: 'Not found.' };
+  }
   const { data: row, error } = await asUntyped(client)
     .from('consignments')
     .select('*')
     .eq('id', consignmentId)
-    .eq('account_id', user.id)
+    .eq('account_id', ownerId)
     .maybeSingle();
   if (error || !row) {
     return { success: false as const, error: 'Consignment not found.' };
   }
   const insert = {
-    account_id: user.id,
+    account_id: ownerId,
     artwork_id: row.artwork_id,
     consignee_name: row.consignee_name,
     consignee_email: row.consignee_email,
@@ -354,7 +370,7 @@ export async function duplicateConsignment(consignmentId: string) {
   }
   await applyConsignmentCounterpartyLinks(
     client,
-    user.id,
+    ownerId,
     created.id as string,
     row.artwork_id as string,
     row.consignee_email as string | null,
@@ -373,11 +389,15 @@ export async function deleteConsignment(consignmentId: string) {
   if (!user) {
     return { success: false as const, error: 'You must be logged in.' };
   }
+  const ownerId = await resolveRecordOperationsAccount(client, user.id, 'consignments', consignmentId);
+  if (!ownerId) {
+    return { success: false as const, error: 'Not found.' };
+  }
   const { error } = await asUntyped(client)
     .from('consignments')
     .delete()
     .eq('id', consignmentId)
-    .eq('account_id', user.id);
+    .eq('account_id', ownerId);
   if (error) {
     console.error('[Operations/consignments] delete', error);
     return { success: false as const, error: 'Could not delete.' };

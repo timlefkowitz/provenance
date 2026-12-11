@@ -4,8 +4,8 @@ import { asUntyped } from '~/lib/supabase-untyped';
 import { isTeamProfileRole } from '~/lib/user-roles';
 import { getSupabaseServerClient } from '@kit/supabase/server-client';
 import { canManageGallery } from '~/app/profiles/_actions/gallery-members';
-import { getEligibleSiteArtworks } from '~/app/_sites/_data/get-eligible-site-artworks';
-import { DEFAULT_ARTWORK_FILTERS } from '~/app/_sites/types';
+import { getEligibleSiteArtworks } from '~/app/sites/_data/get-eligible-site-artworks';
+import { DEFAULT_ARTWORK_FILTERS } from '~/app/sites/types';
 
 export type EligibleSiteArtwork = {
   id: string;

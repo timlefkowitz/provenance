@@ -18,7 +18,7 @@ import {
   type ReactNode,
 } from 'react';
 import Link from 'next/link';
-import type { SiteArtwork } from '~/app/_sites/types';
+import type { SiteArtwork } from '~/app/sites/types';
 
 // ─── Context ────────────────────────────────────────────────────────────────
 

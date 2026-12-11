@@ -6,6 +6,11 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { getSupabaseServerClient } from '@kit/supabase/server-client';
 import { captureCrmContacts } from '~/lib/crm/capture-contact';
+import {
+  resolveArtworkOperationsAccount,
+  resolveRecordOperationsAccount,
+  resolveRequestedOperationsAccount,
+} from '~/lib/operations/operations-access';
 
 const invoiceStatus = z.enum(['draft', 'sent', 'partial', 'paid', 'overdue']);
 
@@ -23,6 +28,8 @@ const createInvoiceSchema = z.object({
   tax_cents: z.number().int().min(0).max(100_000_000).default(0),
   notes: z.string().max(10000).optional(),
   artwork_id: z.string().uuid().optional().nullable(),
+  /** Gallery / institution account to file under when no artwork is linked (team members). */
+  account_id: z.string().uuid().optional().nullable(),
   line_items: z.array(lineItemSchema).min(1).max(50),
 });
 
@@ -78,20 +85,25 @@ export async function createInvoice(raw: z.infer<typeof createInvoiceSchema>) {
     return { success: false as const, error: 'You must be logged in.' };
   }
 
-  const artworkOk = await assertArtworkOwnedOptional(
-    client,
-    user.id,
-    parsed.data.artwork_id ?? null,
-  );
-  if (!artworkOk) {
-    return { success: false as const, error: 'Linked artwork not found in your collection.' };
+  // Linked to a work: filed under that work's holder (the gallery for team
+  // members). Otherwise under the account the caller picked, if they may act for it.
+  const ownerId = parsed.data.artwork_id
+    ? await resolveArtworkOperationsAccount(client, user.id, parsed.data.artwork_id)
+    : await resolveRequestedOperationsAccount(user.id, parsed.data.account_id);
+  if (!ownerId) {
+    return {
+      success: false as const,
+      error: parsed.data.artwork_id
+        ? 'Linked artwork not found in your collection.'
+        : 'You are not on that gallery’s team.',
+    };
   }
 
   const invoice_number = makeInvoiceNumber();
   const { data: inv, error: invErr } = await asUntyped(client)
     .from('invoices')
     .insert({
-      account_id: user.id,
+      account_id: ownerId,
       invoice_number,
       client_name: parsed.data.client_name,
       client_email: parsed.data.client_email || null,
@@ -123,7 +135,7 @@ export async function createInvoice(raw: z.infer<typeof createInvoiceSchema>) {
 
   if (lineErr) {
     console.error('[Operations/invoices] createInvoice line items failed', lineErr);
-    await asUntyped(client).from('invoices').delete().eq('id', invoiceId).eq('account_id', user.id);
+    await asUntyped(client).from('invoices').delete().eq('id', invoiceId).eq('account_id', ownerId);
     return { success: false as const, error: 'Could not save line items.' };
   }
 
@@ -160,10 +172,15 @@ export async function updateInvoice(raw: z.infer<typeof updateInvoiceSchema>) {
     return { success: false as const, error: 'You must be logged in.' };
   }
 
+  const ownerId = await resolveRecordOperationsAccount(client, user.id, 'invoices', parsed.data.id);
+  if (!ownerId) {
+    return { success: false as const, error: 'Invoice not found.' };
+  }
+
   const { id, line_items, ...rest } = parsed.data;
 
   if (rest.artwork_id !== undefined && rest.artwork_id !== null) {
-    const ok = await assertArtworkOwnedOptional(client, user.id, rest.artwork_id);
+    const ok = await assertArtworkOwnedOptional(client, ownerId, rest.artwork_id);
     if (!ok) {
       return { success: false as const, error: 'Linked artwork not found in your collection.' };
     }
@@ -184,7 +201,7 @@ export async function updateInvoice(raw: z.infer<typeof updateInvoiceSchema>) {
       .from('invoices')
       .update(patch)
       .eq('id', id)
-      .eq('account_id', user.id);
+      .eq('account_id', ownerId);
     if (error) {
       console.error('[Operations/invoices] updateInvoice header failed', error);
       return { success: false as const, error: 'Could not update invoice.' };
@@ -241,11 +258,16 @@ export async function duplicateInvoice(id: string) {
     return { success: false as const, error: 'You must be logged in.' };
   }
 
+  const ownerId = await resolveRecordOperationsAccount(client, user.id, 'invoices', id);
+  if (!ownerId) {
+    return { success: false as const, error: 'Invoice not found.' };
+  }
+
   const { data: inv, error } = await asUntyped(client)
     .from('invoices')
     .select('*')
     .eq('id', id)
-    .eq('account_id', user.id)
+    .eq('account_id', ownerId)
     .maybeSingle();
 
   if (error || !inv) {
@@ -263,7 +285,7 @@ export async function duplicateInvoice(id: string) {
   const { data: created, error: insErr } = await asUntyped(client)
     .from('invoices')
     .insert({
-      account_id: user.id,
+      account_id: ownerId,
       invoice_number,
       client_name: inv.client_name,
       client_email: inv.client_email,
@@ -296,7 +318,7 @@ export async function duplicateInvoice(id: string) {
     const { error: lineErr } = await asUntyped(client).from('invoice_line_items').insert(lineRows);
     if (lineErr) {
       console.error('[Operations/invoices] duplicateInvoice lines failed', lineErr);
-      await asUntyped(client).from('invoices').delete().eq('id', newId).eq('account_id', user.id);
+      await asUntyped(client).from('invoices').delete().eq('id', newId).eq('account_id', ownerId);
       return { success: false as const, error: 'Could not copy line items.' };
     }
   }
@@ -315,6 +337,11 @@ export async function markInvoiceSent(id: string) {
     return { success: false as const, error: 'You must be logged in.' };
   }
 
+  const ownerId = await resolveRecordOperationsAccount(client, user.id, 'invoices', id);
+  if (!ownerId) {
+    return { success: false as const, error: 'Invoice not found.' };
+  }
+
   const { error } = await asUntyped(client)
     .from('invoices')
     .update({
@@ -322,7 +349,7 @@ export async function markInvoiceSent(id: string) {
       sent_at: new Date().toISOString(),
     })
     .eq('id', id)
-    .eq('account_id', user.id);
+    .eq('account_id', ownerId);
 
   if (error) {
     console.error('[Operations/invoices] markInvoiceSent failed', error);
@@ -343,6 +370,11 @@ export async function markInvoicePaid(id: string) {
     return { success: false as const, error: 'You must be logged in.' };
   }
 
+  const ownerId = await resolveRecordOperationsAccount(client, user.id, 'invoices', id);
+  if (!ownerId) {
+    return { success: false as const, error: 'Invoice not found.' };
+  }
+
   const { error } = await asUntyped(client)
     .from('invoices')
     .update({
@@ -350,7 +382,7 @@ export async function markInvoicePaid(id: string) {
       paid_at: new Date().toISOString(),
     })
     .eq('id', id)
-    .eq('account_id', user.id);
+    .eq('account_id', ownerId);
 
   if (error) {
     console.error('[Operations/invoices] markInvoicePaid failed', error);

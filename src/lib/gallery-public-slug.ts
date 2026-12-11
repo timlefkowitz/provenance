@@ -56,7 +56,7 @@ export const RESERVED_SITE_HANDLES = new Set([
   'status',
   'support',
   'provenance',
-  '_sites',
+  'sites',
 ].map((s) => s.toLowerCase()));
 
 export type SiteHandleValidation =

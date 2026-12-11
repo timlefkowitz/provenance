@@ -1,5 +1,5 @@
 /**
- * Shared types for the creator-site feature (_sites segment).
+ * Shared types for the creator-site feature (served at /sites/<handle> via middleware rewrite).
  */
 
 import type { QuestionnaireEntry } from '~/lib/profile-questionnaire';

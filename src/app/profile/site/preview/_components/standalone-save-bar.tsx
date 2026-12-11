@@ -12,11 +12,11 @@
 
 import { useRef, useState, useTransition, useEffect } from 'react';
 import { Check, Save, Loader2 } from 'lucide-react';
-import { useSiteEdit } from '~/app/_sites/_components/site-edit-context';
+import { useSiteEdit } from '~/app/sites/_components/site-edit-context';
 import { upsertSiteAction } from '~/app/profile/site/_actions/upsert-site';
 import { uploadSiteImage } from '~/app/profile/site/_actions/upload-site-image';
-import type { SiteData } from '~/app/_sites/types';
-import { ORDERABLE_SECTION_KEYS } from '~/app/_sites/types';
+import type { SiteData } from '~/app/sites/types';
+import { ORDERABLE_SECTION_KEYS } from '~/app/sites/types';
 
 export function StandaloneSaveBar({
   profileId,

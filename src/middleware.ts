@@ -240,13 +240,16 @@ export async function middleware(request: NextRequest) {
   }
 
   // ── Creator-site subdomain rewrite ────────────────────────────────────────
-  // Rewrite <handle>.provenance.app/path → /_sites/<handle>/path on the same
+  // Rewrite <handle>.provenance.app/path → /sites/<handle>/path on the same
   // deployment, so the chromeless site layout takes over without a redirect.
   // Now also applies full security headers including nonce-based CSP.
   if (siteHandle) {
     const url = request.nextUrl.clone();
     const originalPath = url.pathname;
-    url.pathname = `/_sites/${siteHandle}${originalPath === '/' ? '' : originalPath}`;
+    url.pathname = `/sites/${siteHandle}${originalPath === '/' ? '' : originalPath}`;
+
+    // Root layout reads this to drop platform chrome (nav, analytics, banners).
+    requestHeaders.set('x-site-handle', siteHandle);
 
     const rewriteResponse = NextResponse.rewrite(url, { request: { headers: requestHeaders } });
     rewriteResponse.headers.set('x-site-handle', siteHandle);

@@ -8,21 +8,21 @@ import type {
   SiteArtworkFilters,
   CertificateTypeKey,
   SiteSectionKey,
-} from '~/app/_sites/types';
+} from '~/app/sites/types';
 import {
   DEFAULT_THEME,
   DEFAULT_SECTIONS,
   DEFAULT_ARTWORK_FILTERS,
   ORDERABLE_SECTION_KEYS,
-} from '~/app/_sites/types';
+} from '~/app/sites/types';
 import {
   getEligibleSiteArtworks,
   getFeaturedSiteArtworks,
-} from '~/app/_sites/_data/get-eligible-site-artworks';
+} from '~/app/sites/_data/get-eligible-site-artworks';
 import {
   getEligibleSiteExhibitions,
   getFeaturedSiteExhibitions,
-} from '~/app/_sites/_data/get-eligible-site-exhibitions';
+} from '~/app/sites/_data/get-eligible-site-exhibitions';
 import { isSellingEnabled } from '~/lib/stripe-connect';
 import { sanitizeQuestionnaire } from '~/lib/profile-questionnaire';
 

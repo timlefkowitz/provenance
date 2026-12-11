@@ -5,6 +5,10 @@ import { asUntyped } from '~/lib/supabase-untyped';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { getSupabaseServerClient } from '@kit/supabase/server-client';
+import {
+  resolveArtworkOperationsAccount,
+  resolveRecordOperationsAccount,
+} from '~/lib/operations/operations-access';
 import { insertProvenanceEventForOperations } from '~/lib/operations/operations-provenance';
 import {
   notifyCounterpartyStatusActive,
@@ -109,11 +113,15 @@ export async function createShipment(raw: z.infer<typeof createSchema>) {
   if (!user) {
     return { success: false as const, error: 'You must be logged in.' };
   }
-  if (!(await assertArtworkOwned(client, user.id, parsed.data.artwork_id))) {
+  const ownerId = await resolveArtworkOperationsAccount(client, user.id, parsed.data.artwork_id);
+  if (!ownerId) {
+    return { success: false as const, error: 'Artwork not in your collection.' };
+  }
+  if (!(await assertArtworkOwned(client, ownerId, parsed.data.artwork_id))) {
     return { success: false as const, error: 'Artwork not in your collection.' };
   }
   const row: Record<string, unknown> = {
-    account_id: user.id,
+    account_id: ownerId,
     artwork_id: parsed.data.artwork_id,
     courier_name: parsed.data.courier_name,
     courier_contact_email: parsed.data.courier_contact_email || null,
@@ -140,7 +148,7 @@ export async function createShipment(raw: z.infer<typeof createSchema>) {
   }
   const ap = await applyShipmentCounterparty(
     client,
-    user.id,
+    ownerId,
     data.id as string,
     parsed.data.artwork_id,
     row.courier_contact_email as string | null,
@@ -152,13 +160,13 @@ export async function createShipment(raw: z.infer<typeof createSchema>) {
       .from('artwork_shipments')
       .select('courier_user_id')
       .eq('id', data.id)
-      .eq('account_id', user.id)
+      .eq('account_id', ownerId)
       .maybeSingle();
     const cid = (cRow as { courier_user_id?: string } | null)?.courier_user_id ?? ap.userId;
     await notifyCounterpartyStatusActive({
       kind: 'shipment',
       counterpartyUserId: cid ?? null,
-      ownerAccountId: user.id,
+      ownerAccountId: ownerId,
       recordId: data.id as string,
       artworkId: parsed.data.artwork_id,
       artworkTitle: ap.artworkTitle,
@@ -188,9 +196,13 @@ export async function updateShipment(raw: z.infer<typeof updateSchema>) {
   if (!user) {
     return { success: false as const, error: 'You must be logged in.' };
   }
+  const ownerId = await resolveRecordOperationsAccount(client, user.id, 'artwork_shipments', parsed.data.id);
+  if (!ownerId) {
+    return { success: false as const, error: 'Not found.' };
+  }
   const { id, ...rest } = parsed.data;
   if (rest.artwork_id) {
-    if (!(await assertArtworkOwned(client, user.id, rest.artwork_id))) {
+    if (!(await assertArtworkOwned(client, ownerId, rest.artwork_id))) {
       return { success: false as const, error: 'Artwork not in your collection.' };
     }
   }
@@ -200,7 +212,7 @@ export async function updateShipment(raw: z.infer<typeof updateSchema>) {
       'id, status, artwork_id, courier_name, courier_contact_email, courier_user_id',
     )
     .eq('id', id)
-    .eq('account_id', user.id)
+    .eq('account_id', ownerId)
     .maybeSingle();
   if (pErr) {
     console.error('[Operations/shipments] load prior', pErr);
@@ -247,7 +259,7 @@ export async function updateShipment(raw: z.infer<typeof updateSchema>) {
     .from('artwork_shipments')
     .update(patch)
     .eq('id', id)
-    .eq('account_id', user.id);
+    .eq('account_id', ownerId);
   if (uErr) {
     console.error('[Operations/shipments] update', uErr);
     return { success: false as const, error: 'Could not update shipment.' };
@@ -261,7 +273,7 @@ export async function updateShipment(raw: z.infer<typeof updateSchema>) {
   const newStatus = rest.status !== undefined ? rest.status : p0.status;
   const oldStatus = p0.status;
   if (artId) {
-    const info = await applyShipmentCounterparty(client, user.id, id, artId, newEmail, {
+    const info = await applyShipmentCounterparty(client, ownerId, id, artId, newEmail, {
       courier_contact_email: p0.courier_contact_email ?? null,
       courier_user_id: p0.courier_user_id ?? null,
     }, (rest.courier_name as string | undefined) ?? p0.courier_name ?? null);
@@ -270,13 +282,13 @@ export async function updateShipment(raw: z.infer<typeof updateSchema>) {
         .from('artwork_shipments')
         .select('courier_user_id')
         .eq('id', id)
-        .eq('account_id', user.id)
+        .eq('account_id', ownerId)
         .maybeSingle();
       const cid = (cRow as { courier_user_id?: string } | null)?.courier_user_id ?? info.userId;
       await notifyCounterpartyStatusActive({
         kind: 'shipment',
         counterpartyUserId: cid ?? null,
-        ownerAccountId: user.id,
+        ownerAccountId: ownerId,
         recordId: id,
         artworkId: artId,
         artworkTitle: info.artworkTitle,
@@ -312,11 +324,15 @@ export async function deleteShipment(sid: string) {
   if (!user) {
     return { success: false as const, error: 'You must be logged in.' };
   }
+  const ownerId = await resolveRecordOperationsAccount(client, user.id, 'artwork_shipments', sid);
+  if (!ownerId) {
+    return { success: false as const, error: 'Not found.' };
+  }
   const { error } = await client
     .from('artwork_shipments')
     .delete()
     .eq('id', sid)
-    .eq('account_id', user.id);
+    .eq('account_id', ownerId);
   if (error) {
     console.error('[Operations/shipments] delete', error);
     return { success: false as const, error: 'Could not delete.' };
@@ -334,11 +350,15 @@ export async function duplicateShipment(sid: string) {
   if (!user) {
     return { success: false as const, error: 'You must be logged in.' };
   }
+  const ownerId = await resolveRecordOperationsAccount(client, user.id, 'artwork_shipments', sid);
+  if (!ownerId) {
+    return { success: false as const, error: 'Not found.' };
+  }
   const { data: row, error } = await client
     .from('artwork_shipments')
     .select('*')
     .eq('id', sid)
-    .eq('account_id', user.id)
+    .eq('account_id', ownerId)
     .maybeSingle();
   if (error || !row) {
     return { success: false as const, error: 'Not found.' };
@@ -346,7 +366,7 @@ export async function duplicateShipment(sid: string) {
   const { data: created, error: ins } = await client
     .from('artwork_shipments')
     .insert({
-      account_id: user.id,
+      account_id: ownerId,
       artwork_id: row.artwork_id,
       courier_name: row.courier_name,
       courier_contact_email: row.courier_contact_email,
@@ -371,7 +391,7 @@ export async function duplicateShipment(sid: string) {
   }
   await applyShipmentCounterparty(
     client,
-    user.id,
+    ownerId,
     created.id as string,
     row.artwork_id as string,
     row.courier_contact_email as string | null,

@@ -22,7 +22,8 @@ import { PersonPicker, personValueFromColumns, type PersonValue } from '~/compon
 import { invitePeopleForArtworks } from '~/app/artworks/_actions/invite-people-for-artworks';
 import { DimensionsGuessBadge } from '~/components/dimensions-guess-badge';
 import { DimensionsInput } from '~/components/dimensions-input';
-import { isPhotoDerivedDimensions } from '~/lib/artwork-measure/suggest';
+import { isPhotoDerivedDimensions, type DimensionsSource } from '~/lib/artwork-measure/suggest';
+import { PhotoDimensionsSuggest } from '../../../_components/photo-dimensions-suggest';
 import {
   AccessionNumbersField,
   AcquisitionFields,
@@ -52,6 +53,7 @@ type Artwork = {
   creation_date: string | null;
   dimensions: string | null;
   dimensions_source?: string | null;
+  image_url?: string | null;
   former_owners: string | null;
   auction_history: string | null;
   exhibition_history: string | null;
@@ -131,8 +133,12 @@ export function EditProvenanceForm({
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
   const [sentForApproval, setSentForApproval] = useState(false);
-  // Photo-derived dimensions stay flagged until someone types new ones or confirms them.
-  const [dimensionsConfirmed, setDimensionsConfirmed] = useState(false);
+  // Set when the person changes how the dimensions were obtained in this form:
+  // picked a photo suggestion, typed, or marked a photo guess as measured.
+  // Left undefined, the saved source stays (the server marks typed changes manual).
+  const [dimensionsSource, setDimensionsSource] = useState<DimensionsSource | undefined>(undefined);
+  const effectiveDimensionsSource = dimensionsSource ?? artwork.dimensions_source ?? null;
+  const dimensionsAreGuess = isPhotoDerivedDimensions(effectiveDimensionsSource);
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [inviteSuccess, setInviteSuccess] = useState<string | null>(null);
   const [invitePending, startInviteTransition] = useTransition();
@@ -204,7 +210,7 @@ export function EditProvenanceForm({
       try {
         const result = await updateProvenance(artwork.id, {
           ...formData,
-          ...(dimensionsConfirmed ? { dimensionsSource: 'manual' as const } : {}),
+          ...(dimensionsSource ? { dimensionsSource } : {}),
           ...(artistTouched ? { artist: artistPerson } : {}),
           ...(ownerTouched ? { owner: ownerPerson } : {}),
         });
@@ -449,30 +455,34 @@ export function EditProvenanceForm({
             <DimensionsInput
               id="dimensions"
               value={formData.dimensions}
-              onChange={(dimensions) => setFormData((prev) => ({ ...prev, dimensions }))}
+              onChange={(dimensions) => {
+                setFormData((prev) => ({ ...prev, dimensions }));
+                setDimensionsSource('manual');
+              }}
               inputClassName={FIELD_INPUT}
-              showFeet={isPhotoDerivedDimensions(artwork.dimensions_source) && !dimensionsConfirmed}
+              showFeet={dimensionsAreGuess}
             />
-            {isPhotoDerivedDimensions(artwork.dimensions_source) &&
-              !dimensionsConfirmed &&
-              formData.dimensions === (artwork.dimensions || '') &&
-              formData.dimensions && (
-                <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-500/40 bg-amber-50 px-3 py-2">
-                  <DimensionsGuessBadge source={artwork.dimensions_source} showNote />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-7 text-xs"
-                    onClick={() => setDimensionsConfirmed(true)}
-                  >
-                    Mark as measured
-                  </Button>
-                </div>
-              )}
-            {dimensionsConfirmed && (
-              <p className="text-xs text-ink/60">Will be saved as measured.</p>
+            {dimensionsAreGuess && formData.dimensions && (
+              <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-500/40 bg-amber-50 px-3 py-2">
+                <DimensionsGuessBadge source={effectiveDimensionsSource} showNote />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 text-xs"
+                  onClick={() => setDimensionsSource('manual')}
+                >
+                  Mark as measured
+                </Button>
+              </div>
             )}
+            <PhotoDimensionsSuggest
+              imageUrl={artwork.image_url}
+              onAccept={(dimensions, source) => {
+                setFormData((prev) => ({ ...prev, dimensions }));
+                setDimensionsSource(source);
+              }}
+            />
           </div>
 
           <CatalogueFields

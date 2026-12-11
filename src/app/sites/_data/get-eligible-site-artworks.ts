@@ -11,7 +11,7 @@
  * Gallery/institution sites ignore the filter and always show COS only.
  */
 
-import type { SiteArtworkFilters } from '~/app/_sites/types';
+import type { SiteArtworkFilters } from '~/app/sites/types';
 import { isTeamProfileRole } from '~/lib/user-roles';
 
 type EligibleArtworkRow = {

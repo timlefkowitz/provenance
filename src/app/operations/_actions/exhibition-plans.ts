@@ -4,6 +4,10 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { getSupabaseServerClient } from '@kit/supabase/server-client';
+import {
+  resolveArtworkOperationsAccount,
+  resolveRecordOperationsAccount,
+} from '~/lib/operations/operations-access';
 import { insertProvenanceEventForOperations } from '~/lib/operations/operations-provenance';
 import {
   notifyCounterpartyStatusActive,
@@ -174,17 +178,21 @@ export async function createExhibitionPlan(raw: z.infer<typeof createSchema>) {
   if (!user) {
     return { success: false as const, error: 'You must be logged in.' };
   }
-  if (!(await assertArtworkOwned(client, user.id, parsed.data.artwork_id))) {
+  const ownerId = await resolveArtworkOperationsAccount(client, user.id, parsed.data.artwork_id);
+  if (!ownerId) {
+    return { success: false as const, error: 'Artwork not in your collection.' };
+  }
+  if (!(await assertArtworkOwned(client, ownerId, parsed.data.artwork_id))) {
     return { success: false as const, error: 'Artwork not in your collection.' };
   }
   const d = parsed.data;
   if (d.exhibition_id) {
-    if (!(await assertExhibitionInAccount(client, user.id, d.exhibition_id))) {
+    if (!(await assertExhibitionInAccount(client, ownerId, d.exhibition_id))) {
       return { success: false as const, error: 'Exhibition not found in your account.' };
     }
   }
   const row: Record<string, unknown> = {
-    account_id: user.id,
+    account_id: ownerId,
     artwork_id: d.artwork_id,
     exhibition_id: d.exhibition_id ?? null,
     exhibition_title: d.exhibition_title || null,
@@ -212,7 +220,7 @@ export async function createExhibitionPlan(raw: z.infer<typeof createSchema>) {
   }
   const ap = await applyExhibitionPlanCounterparties(
     client,
-    user.id,
+    ownerId,
     data.id as string,
     d.artwork_id,
     row.lender_email as string | null,
@@ -224,7 +232,7 @@ export async function createExhibitionPlan(raw: z.infer<typeof createSchema>) {
   if (row.status === 'confirmed') {
     await fireConfirmedEvents(
       client,
-      user.id,
+      ownerId,
       data.id as string,
       d.artwork_id,
       ap.artworkTitle,
@@ -266,14 +274,18 @@ export async function updateExhibitionPlan(raw: z.infer<typeof updateSchema>) {
   if (!user) {
     return { success: false as const, error: 'You must be logged in.' };
   }
+  const ownerId = await resolveRecordOperationsAccount(client, user.id, 'exhibition_object_plans', parsed.data.id);
+  if (!ownerId) {
+    return { success: false as const, error: 'Not found.' };
+  }
   const { id, ...rest } = parsed.data;
   if (rest.exhibition_id !== undefined && rest.exhibition_id) {
-    if (!(await assertExhibitionInAccount(client, user.id, rest.exhibition_id))) {
+    if (!(await assertExhibitionInAccount(client, ownerId, rest.exhibition_id))) {
       return { success: false as const, error: 'Exhibition not found in your account.' };
     }
   }
   if (rest.artwork_id) {
-    if (!(await assertArtworkOwned(client, user.id, rest.artwork_id))) {
+    if (!(await assertArtworkOwned(client, ownerId, rest.artwork_id))) {
       return { success: false as const, error: 'Artwork not in your collection.' };
     }
   }
@@ -283,7 +295,7 @@ export async function updateExhibitionPlan(raw: z.infer<typeof updateSchema>) {
       'id, status, artwork_id, exhibition_title, lender_name, lender_email, lender_user_id, curator_name, curator_email, curator_user_id',
     )
     .eq('id', id)
-    .eq('account_id', user.id)
+    .eq('account_id', ownerId)
     .maybeSingle();
   if (pErr) {
     console.error('[Operations/exhibition-plans] load prior', pErr);
@@ -317,7 +329,7 @@ export async function updateExhibitionPlan(raw: z.infer<typeof updateSchema>) {
     .from('exhibition_object_plans')
     .update(patch)
     .eq('id', id)
-    .eq('account_id', user.id);
+    .eq('account_id', ownerId);
   if (uErr) {
     console.error('[Operations/exhibition-plans] update', uErr);
     return { success: false as const, error: 'Could not update.' };
@@ -334,7 +346,7 @@ export async function updateExhibitionPlan(raw: z.infer<typeof updateSchema>) {
   if (artId) {
     const info = await applyExhibitionPlanCounterparties(
       client,
-      user.id,
+      ownerId,
       id,
       artId,
       newLend,
@@ -355,7 +367,7 @@ export async function updateExhibitionPlan(raw: z.infer<typeof updateSchema>) {
           : (p0.exhibition_title ?? null);
       await fireConfirmedEvents(
         client,
-        user.id,
+        ownerId,
         id,
         artId,
         info.artworkTitle,
@@ -402,11 +414,15 @@ export async function deleteExhibitionPlan(id: string) {
   if (!user) {
     return { success: false as const, error: 'You must be logged in.' };
   }
+  const ownerId = await resolveRecordOperationsAccount(client, user.id, 'exhibition_object_plans', id);
+  if (!ownerId) {
+    return { success: false as const, error: 'Not found.' };
+  }
   const { error } = await client
     .from('exhibition_object_plans')
     .delete()
     .eq('id', id)
-    .eq('account_id', user.id);
+    .eq('account_id', ownerId);
   if (error) {
     return { success: false as const, error: 'Could not delete.' };
   }
@@ -423,11 +439,15 @@ export async function duplicateExhibitionPlan(id: string) {
   if (!user) {
     return { success: false as const, error: 'You must be logged in.' };
   }
+  const ownerId = await resolveRecordOperationsAccount(client, user.id, 'exhibition_object_plans', id);
+  if (!ownerId) {
+    return { success: false as const, error: 'Not found.' };
+  }
   const { data: row, error } = await client
     .from('exhibition_object_plans')
     .select('*')
     .eq('id', id)
-    .eq('account_id', user.id)
+    .eq('account_id', ownerId)
     .maybeSingle();
   if (error || !row) {
     return { success: false as const, error: 'Not found.' };
@@ -435,7 +455,7 @@ export async function duplicateExhibitionPlan(id: string) {
   const { data: created, error: ins } = await client
     .from('exhibition_object_plans')
     .insert({
-      account_id: user.id,
+      account_id: ownerId,
       artwork_id: row.artwork_id,
       exhibition_id: row.exhibition_id,
       exhibition_title: row.exhibition_title,
@@ -461,7 +481,7 @@ export async function duplicateExhibitionPlan(id: string) {
   }
   await applyExhibitionPlanCounterparties(
     client,
-    user.id,
+    ownerId,
     created.id as string,
     row.artwork_id as string,
     row.lender_email as string | null,

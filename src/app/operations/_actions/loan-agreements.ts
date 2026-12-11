@@ -5,6 +5,10 @@ import { asUntyped } from '~/lib/supabase-untyped';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { getSupabaseServerClient } from '@kit/supabase/server-client';
+import {
+  resolveArtworkOperationsAccount,
+  resolveRecordOperationsAccount,
+} from '~/lib/operations/operations-access';
 import { insertProvenanceEventForOperations } from '~/lib/operations/operations-provenance';
 import {
   notifyCounterpartyStatusActive,
@@ -146,15 +150,19 @@ export async function createLoanAgreement(raw: z.infer<typeof createLoanSchema>)
     console.error('[Operations/loans] createLoanAgreement: no user');
     return { success: false as const, error: 'You must be logged in.' };
   }
+  const ownerId = await resolveArtworkOperationsAccount(client, user.id, parsed.data.artwork_id);
+  if (!ownerId) {
+    return { success: false as const, error: 'Artwork not in your collection.' };
+  }
 
-  const ok = await assertArtworkOwned(client, user.id, parsed.data.artwork_id);
+  const ok = await assertArtworkOwned(client, ownerId, parsed.data.artwork_id);
   if (!ok) {
     console.error('[Operations/loans] createLoanAgreement: artwork not owned', parsed.data.artwork_id);
     return { success: false as const, error: 'Artwork not found or not in your collection.' };
   }
 
   const row = {
-    account_id: user.id,
+    account_id: ownerId,
     artwork_id: parsed.data.artwork_id,
     borrower_name: parsed.data.borrower_name,
     borrower_email: parsed.data.borrower_email || null,
@@ -181,7 +189,7 @@ export async function createLoanAgreement(raw: z.infer<typeof createLoanSchema>)
 
   await applyLoanCounterpartyLinks(
     client,
-    user.id,
+    ownerId,
     data.id as string,
     parsed.data.artwork_id,
     row.borrower_email,
@@ -211,10 +219,14 @@ export async function updateLoanAgreement(raw: z.infer<typeof updateLoanSchema>)
     console.error('[Operations/loans] updateLoanAgreement: no user');
     return { success: false as const, error: 'You must be logged in.' };
   }
+  const ownerId = await resolveRecordOperationsAccount(client, user.id, 'artwork_loan_agreements', parsed.data.id);
+  if (!ownerId) {
+    return { success: false as const, error: 'Not found.' };
+  }
 
   const { id, ...rest } = parsed.data;
   if (rest.artwork_id) {
-    const ok = await assertArtworkOwned(client, user.id, rest.artwork_id);
+    const ok = await assertArtworkOwned(client, ownerId, rest.artwork_id);
     if (!ok) {
       return { success: false as const, error: 'Artwork not found or not in your collection.' };
     }
@@ -226,7 +238,7 @@ export async function updateLoanAgreement(raw: z.infer<typeof updateLoanSchema>)
       'id, status, artwork_id, borrower_name, end_date, borrower_email, lender_email, borrower_user_id, lender_user_id',
     )
     .eq('id', id)
-    .eq('account_id', user.id)
+    .eq('account_id', ownerId)
     .maybeSingle();
   if (priorErr) {
     console.error('[Operations/loans] updateLoanAgreement load prior failed', priorErr);
@@ -255,7 +267,7 @@ export async function updateLoanAgreement(raw: z.infer<typeof updateLoanSchema>)
     .from('artwork_loan_agreements')
     .update(patch)
     .eq('id', id)
-    .eq('account_id', user.id);
+    .eq('account_id', ownerId);
 
   if (error) {
     console.error('[Operations/loans] updateLoanAgreement failed', error);
@@ -283,7 +295,7 @@ export async function updateLoanAgreement(raw: z.infer<typeof updateLoanSchema>)
   if (artId) {
     const counterInfo = await applyLoanCounterpartyLinks(
       client,
-      user.id,
+      ownerId,
       id,
       artId,
       newBorrowerEmail,
@@ -301,7 +313,7 @@ export async function updateLoanAgreement(raw: z.infer<typeof updateLoanSchema>)
       await notifyCounterpartyStatusActive({
         kind: 'loan',
         counterpartyUserId: counterInfo.borrowerUserId,
-        ownerAccountId: user.id,
+        ownerAccountId: ownerId,
         recordId: id,
         artworkId: artId,
         artworkTitle: counterInfo.artworkTitle,
@@ -351,12 +363,16 @@ export async function duplicateLoanAgreement(id: string) {
   if (!user) {
     return { success: false as const, error: 'You must be logged in.' };
   }
+  const ownerId = await resolveRecordOperationsAccount(client, user.id, 'artwork_loan_agreements', id);
+  if (!ownerId) {
+    return { success: false as const, error: 'Not found.' };
+  }
 
   const { data: row, error } = await asUntyped(client)
     .from('artwork_loan_agreements')
     .select('*')
     .eq('id', id)
-    .eq('account_id', user.id)
+    .eq('account_id', ownerId)
     .maybeSingle();
 
   if (error || !row) {
@@ -365,7 +381,7 @@ export async function duplicateLoanAgreement(id: string) {
   }
 
   const insert = {
-    account_id: user.id,
+    account_id: ownerId,
     artwork_id: row.artwork_id,
     borrower_name: row.borrower_name,
     borrower_email: row.borrower_email,
@@ -398,7 +414,7 @@ export async function duplicateLoanAgreement(id: string) {
 
   await applyLoanCounterpartyLinks(
     client,
-    user.id,
+    ownerId,
     created.id as string,
     row.artwork_id as string,
     row.borrower_email as string | null,
@@ -424,6 +440,10 @@ export async function markLoanAgreementSigned(id: string, signatureNotes?: strin
   if (!user) {
     return { success: false as const, error: 'You must be logged in.' };
   }
+  const ownerId = await resolveRecordOperationsAccount(client, user.id, 'artwork_loan_agreements', id);
+  if (!ownerId) {
+    return { success: false as const, error: 'Not found.' };
+  }
 
   const { error } = await asUntyped(client)
     .from('artwork_loan_agreements')
@@ -433,7 +453,7 @@ export async function markLoanAgreementSigned(id: string, signatureNotes?: strin
       signature_notes: signatureNotes ?? null,
     })
     .eq('id', id)
-    .eq('account_id', user.id);
+    .eq('account_id', ownerId);
 
   if (error) {
     console.error('[Operations/loans] markLoanAgreementSigned failed', error);
@@ -446,14 +466,14 @@ export async function markLoanAgreementSigned(id: string, signatureNotes?: strin
       'artwork_id, borrower_email, lender_email, borrower_user_id, lender_user_id',
     )
     .eq('id', id)
-    .eq('account_id', user.id)
+    .eq('account_id', ownerId)
     .maybeSingle();
   if (load2) {
     console.error('[Operations/loans] markLoanAgreementSigned reload for counterparty', load2);
   } else if (row2?.artwork_id) {
     await applyLoanCounterpartyLinks(
       client,
-      user.id,
+      ownerId,
       id,
       row2.artwork_id,
       row2.borrower_email ?? null,
@@ -480,12 +500,16 @@ export async function renewLoanAgreement(id: string) {
   if (!user) {
     return { success: false as const, error: 'You must be logged in.' };
   }
+  const ownerId = await resolveRecordOperationsAccount(client, user.id, 'artwork_loan_agreements', id);
+  if (!ownerId) {
+    return { success: false as const, error: 'Not found.' };
+  }
 
   const { data: row, error } = await asUntyped(client)
     .from('artwork_loan_agreements')
     .select('*')
     .eq('id', id)
-    .eq('account_id', user.id)
+    .eq('account_id', ownerId)
     .maybeSingle();
 
   if (error || !row) {
@@ -495,7 +519,7 @@ export async function renewLoanAgreement(id: string) {
 
   const parentRenewal = (row.renewal_count as number) ?? 0;
   const insert = {
-    account_id: user.id,
+    account_id: ownerId,
     artwork_id: row.artwork_id,
     borrower_name: row.borrower_name,
     borrower_email: row.borrower_email,
@@ -528,7 +552,7 @@ export async function renewLoanAgreement(id: string) {
 
   await applyLoanCounterpartyLinks(
     client,
-    user.id,
+    ownerId,
     created.id as string,
     row.artwork_id as string,
     row.borrower_email as string | null,

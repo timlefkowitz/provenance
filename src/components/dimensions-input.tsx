@@ -13,7 +13,7 @@ import {
 
 const UNIT_PREF_KEY = 'provenance.dimensionUnit';
 
-function loadUnitPref(): DimensionUnit {
+export function loadUnitPref(): DimensionUnit {
   if (typeof window === 'undefined') return 'in';
   try {
     return window.localStorage.getItem(UNIT_PREF_KEY) === 'cm' ? 'cm' : 'in';

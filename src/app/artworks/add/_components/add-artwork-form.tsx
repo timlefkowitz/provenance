@@ -68,7 +68,10 @@ import { PersonPicker, type PersonValue } from '~/components/person-picker';
 import type { PersonSearchResult } from '~/lib/people/types';
 import { invitePeopleForArtworks } from '~/app/artworks/_actions/invite-people-for-artworks';
 import { toast } from '@kit/ui/sonner';
+import { DimensionsGuessBadge } from '~/components/dimensions-guess-badge';
 import { DimensionsInput } from '~/components/dimensions-input';
+import { isPhotoDerivedDimensions, type DimensionsSource } from '~/lib/artwork-measure/suggest';
+import { PhotoDimensionsSuggest } from '../../_components/photo-dimensions-suggest';
 
 type ImagePreview = {
   id?: string;
@@ -384,6 +387,8 @@ export function AddArtworkForm({
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [imagePreviews, setImagePreviews] = useState<ImagePreview[]>([]);
+  // How the dimensions were obtained: typed, or picked from a photo suggestion.
+  const [dimensionsSource, setDimensionsSource] = useState<DimensionsSource>('manual');
   const [croppingIndex, setCroppingIndex] = useState<number | null>(null);
   const [uploadProgress, setUploadProgress] = useState<{
     batch: number;
@@ -482,6 +487,11 @@ export function AddArtworkForm({
       ? managedCollections
       : [];
   const postingEntityLabel = userRole === USER_ROLES.INSTITUTION ? 'institution' : 'gallery';
+  // Posting as a gallery someone else owns: the user is on its team, so sales
+  // go through the gallery (invoices), not a shop of their own.
+  const teamGallery = postingProfiles.find(
+    (profile) => profile.id === formData.galleryProfileId && profile.user_id !== userId,
+  );
 
   // Auto-select the gallery/institution profile if there's only one
   useEffect(() => {
@@ -879,6 +889,7 @@ export function AddArtworkForm({
           formDataToSend.append('creationDate', formData.creationDate);
           formDataToSend.append('isPublic', formData.isPublic.toString());
           formDataToSend.append('dimensions', formData.dimensions);
+          formDataToSend.append('dimensionsSource', dimensionsSource);
           formDataToSend.append('imageDimensions', formData.imageDimensions);
           formDataToSend.append('imageDimensionsLabel', formData.imageDimensionsLabel);
           formDataToSend.append('classification', formData.classification);
@@ -1585,9 +1596,23 @@ export function AddArtworkForm({
                 <DimensionsInput
                   id="dimensions"
                   value={formData.dimensions}
-                  onChange={(dimensions) => setFormData((prev) => ({ ...prev, dimensions }))}
+                  onChange={(dimensions) => {
+                    setFormData((prev) => ({ ...prev, dimensions }));
+                    setDimensionsSource('manual');
+                  }}
                   inputClassName="font-serif"
+                  showFeet={isPhotoDerivedDimensions(dimensionsSource)}
                 />
+                {formData.dimensions && <DimensionsGuessBadge source={dimensionsSource} showNote />}
+                {imagePreviews.length === 1 && (
+                  <PhotoDimensionsSuggest
+                    file={imagePreviews[0]!.file}
+                    onAccept={(dimensions, source) => {
+                      setFormData((prev) => ({ ...prev, dimensions }));
+                      setDimensionsSource(source);
+                    }}
+                  />
+                )}
               </div>
 
               <CatalogueFields
@@ -1977,7 +2002,12 @@ export function AddArtworkForm({
         </div>
 
         {/* Sell toggle — needs an open shop (no plan or Stripe account required) */}
-        {!sellingEnabled ? (
+        {!sellingEnabled && teamGallery ? (
+          <div className="rounded-lg border border-wine/20 bg-parchment/60 px-4 py-3 font-serif text-sm text-ink/80">
+            Selling this work for {teamGallery.name}? Send the buyer an invoice from the show. You
+            don&rsquo;t need a shop of your own.
+          </div>
+        ) : !sellingEnabled ? (
           <div className="rounded-lg border border-wine/20 bg-parchment/60 px-4 py-3 font-serif text-sm text-ink/80">
             Want to sell this work?{' '}
             <a href="/settings#shop" className="font-medium text-wine underline">

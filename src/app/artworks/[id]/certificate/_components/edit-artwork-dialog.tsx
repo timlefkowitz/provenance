@@ -443,7 +443,7 @@ export function EditArtworkDialog({
               </div>
 
               {isCreator && (
-                <ArtworkTagPicker selectedTags={selectedTags} onChange={setSelectedTags} />
+                <ArtworkTagPicker artworkId={artwork.id} selectedTags={selectedTags} onChange={setSelectedTags} />
               )}
 
               <div className="space-y-2.5">

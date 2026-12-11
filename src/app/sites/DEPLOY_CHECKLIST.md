@@ -2,18 +2,20 @@
 
 Before enabling creator websites in production, complete the following one-time infrastructure steps.
 
-## 1. Wildcard subdomain on Vercel
+## 1. Creator subdomains (`<handle>.provenance.guru`)
 
-Add `*.provenance.app` as a custom domain on the Vercel project:
+provenance.guru's DNS is at GoDaddy, not Vercel, so Vercel cannot issue a wildcard
+certificate. Instead:
 
-1. Go to **Vercel → Project → Settings → Domains**
-2. Add `*.provenance.app`
-3. In your DNS provider (e.g. Cloudflare), add a CNAME record:
-   - Name: `*`
-   - Value: `cname.vercel-dns.com`
-4. Vercel automatically provisions a wildcard TLS certificate via Let's Encrypt.
+1. GoDaddy DNS has one wildcard record: `*` CNAME → the value Vercel shows for the project
+   (`vercel domains verify <handle>.provenance.guru` prints it).
+2. Publishing a site adds `<handle>.provenance.guru` to the Vercel project
+   (`src/lib/sites/vercel-domains.ts`), and Vercel issues a certificate for that host.
+   Renaming a live site's handle moves it; deleting the site removes it.
+3. Needs `VERCEL_API_TOKEN`, `VERCEL_PROJECT_ID` and `VERCEL_TEAM_ID` in the Vercel env.
 
-> **Note:** `www.provenance.app` and the apex `provenance.app` must remain as separate A/CNAME records — the wildcard `*` only matches one level of subdomain (i.e. `handle.provenance.app`, not `a.b.provenance.app`).
+The route lives at `src/app/sites/[handle]` (not `_sites`: folders starting with `_` are
+private in the App Router and never routed). Middleware rewrites the subdomain to it.
 
 ## 2. Run the database migrations
 
@@ -31,7 +33,7 @@ Or run the SQL directly in the Supabase SQL editor. The second migration is pure
 
 ## 3. Environment variables
 
-No new env vars are required for v1. The middleware reads `NEXT_PUBLIC_SITE_URL` to derive the main hostname; ensure this is set to `https://provenance.app` in production.
+No new env vars are required for v1. The middleware reads `NEXT_PUBLIC_SITE_URL` to derive the main hostname; ensure this is set to `https://provenance.guru` in production.
 
 For **v1.5 (custom domains)**, add:
 - `VERCEL_API_TOKEN` — a Vercel personal access token with `projects:write` scope

@@ -15,7 +15,7 @@ import {
   generateWebsiteBio,
   generatePracticeSummary,
 } from './writing-helpers';
-import { SITE_TEMPLATES, SITE_ACCENTS, SITE_FONT_PAIRINGS, SITE_SURFACES, DEFAULT_THEME, DEFAULT_SECTIONS, DEFAULT_SURFACE } from '~/app/_sites/types';
+import { SITE_TEMPLATES, SITE_ACCENTS, SITE_FONT_PAIRINGS, SITE_SURFACES, DEFAULT_THEME, DEFAULT_SECTIONS, DEFAULT_SURFACE } from '~/app/sites/types';
 import { upsertSiteAction } from '~/app/profile/site/_actions/upsert-site';
 import { publishSiteAction } from '~/app/profile/site/_actions/publish-site';
 import { webSearchText } from '~/lib/ai/web-search';

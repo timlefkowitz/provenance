@@ -2,8 +2,8 @@
 
 import { useRef } from 'react';
 import { cn } from '@kit/ui/utils';
-import { SITE_ACCENTS } from '~/app/_sites/types';
-import { resolveAccent } from '~/app/_sites/_templates/palette';
+import { SITE_ACCENTS } from '~/app/sites/types';
+import { resolveAccent } from '~/app/sites/_templates/palette';
 
 function isCustomAccentKey(key: string): boolean {
   return /^#[0-9A-Fa-f]{6}$/.test(key);

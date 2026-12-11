@@ -7,6 +7,7 @@ export default defineConfig({
     include: [
       'src/lib/audio-denoise/**/*.test.ts',
       'src/lib/seo/**/*.test.ts',
+      'src/lib/sites/**/*.test.ts',
       'src/lib/apple/**/*.test.ts',
       'src/lib/push/**/*.test.ts',
       'src/lib/capacitor/**/*.test.ts',
@@ -37,6 +38,7 @@ export default defineConfig({
       'src/lib/invoices/**/*.test.ts',
       'src/lib/auctions/**/*.test.ts',
       'src/lib/operations/reports/**/*.test.ts',
+      'src/lib/operations/operations-access.test.ts',
       'src/lib/artists/**/*.test.ts',
       'src/lib/institutions/**/*.test.ts',
       'src/lib/certificate-claims/cos-approval.test.ts',

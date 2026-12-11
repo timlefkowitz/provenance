@@ -30,6 +30,8 @@ type Props = {
   feePercent: number;
   holdDays: number;
   site: { url: string | null; published: boolean } | null;
+  /** Galleries the user is on the team of (owned by someone else): their sales go by invoice. */
+  teamGalleryNames?: string[];
 };
 
 function money(cents: number, currency = 'usd') {
@@ -45,7 +47,7 @@ const STATUS_LABEL: Record<ShopEarning['status'], string> = {
   reversed: 'Refunded',
 };
 
-export function ShopSection({ shopOpen: initialOpen, payoutsEnabled: initialPayouts, earnings, feePercent, holdDays, site }: Props) {
+export function ShopSection({ shopOpen: initialOpen, payoutsEnabled: initialPayouts, earnings, feePercent, holdDays, site, teamGalleryNames = [] }: Props) {
   const router = useRouter();
   const [shopOpen, setShopOpen] = useState(initialOpen);
   const [payoutsEnabled, setPayoutsEnabled] = useState(initialPayouts);
@@ -139,6 +141,12 @@ export function ShopSection({ shopOpen: initialOpen, payoutsEnabled: initialPayo
             </div>
           </CardHeader>
           <CardContent>
+            {teamGalleryNames.length > 0 && (
+              <p className="text-sm font-serif text-ink/80 mb-4">
+                Selling works for {teamGalleryNames.join(', ')}? You don&rsquo;t need a shop for that.
+                Send the buyer an invoice from the show. Open a shop only to sell your own work.
+              </p>
+            )}
             <Button
               onClick={openShop}
               disabled={loading}

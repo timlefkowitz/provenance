@@ -6,25 +6,25 @@ import { getSupabaseServerClient } from '@kit/supabase/server-client';
 import { getActiveSubscription } from '~/lib/subscription';
 import { canManageGallery } from '~/app/profiles/_actions/gallery-members';
 import { getSiteConfig } from '../_actions/get-site-config';
-import { renderSiteTemplate } from '~/app/_sites/_templates/render-template';
+import { renderSiteTemplate } from '~/app/sites/_templates/render-template';
 import {
   resolveAccent,
   isValidSurfaceKey,
   isValidFontPairingKey,
   isValidHexColor,
-} from '~/app/_sites/_templates/palette';
-import { SiteFontStyles } from '~/app/_sites/_components/site-font-styles';
+} from '~/app/sites/_templates/palette';
+import { SiteFontStyles } from '~/app/sites/_components/site-font-styles';
 import {
   ProvenanceSiteBar,
   PoweredByProvenanceFooter,
-} from '~/app/_sites/_components/provenance-site-bar';
+} from '~/app/sites/_components/provenance-site-bar';
 import { EditModeWrapper } from './_components/edit-mode-wrapper';
-import type { SiteData, TemplateId, SiteSectionKey } from '~/app/_sites/types';
-import { SITE_TEMPLATES, ORDERABLE_SECTION_KEYS } from '~/app/_sites/types';
+import type { SiteData, TemplateId, SiteSectionKey } from '~/app/sites/types';
+import { SITE_TEMPLATES, ORDERABLE_SECTION_KEYS } from '~/app/sites/types';
 import {
   getEligibleSiteArtworks,
   getFeaturedSiteArtworks,
-} from '~/app/_sites/_data/get-eligible-site-artworks';
+} from '~/app/sites/_data/get-eligible-site-artworks';
 import { asUntyped } from '~/lib/supabase-untyped';
 import { sanitizeQuestionnaire } from '~/lib/profile-questionnaire';
 

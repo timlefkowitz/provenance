@@ -4,7 +4,7 @@ import { asUntyped } from '~/lib/supabase-untyped';
 import { isTeamProfileRole } from '~/lib/user-roles';
 import { getSupabaseServerClient } from '@kit/supabase/server-client';
 import { canManageGallery } from '~/app/profiles/_actions/gallery-members';
-import { getEligibleSiteExhibitions } from '~/app/_sites/_data/get-eligible-site-exhibitions';
+import { getEligibleSiteExhibitions } from '~/app/sites/_data/get-eligible-site-exhibitions';
 
 export type EligibleSiteExhibition = {
   id: string;

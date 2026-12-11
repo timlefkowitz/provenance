@@ -5,6 +5,10 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { getSupabaseServerClient } from '@kit/supabase/server-client';
 import { resolveVendorContact } from '~/lib/operations/resolve-counterparty';
+import {
+  resolveRecordOperationsAccount,
+  resolveRequestedOperationsAccount,
+} from '~/lib/operations/operations-access';
 
 const serviceType = z.enum([
   'framer',
@@ -28,6 +32,8 @@ const createSchema = z.object({
   address: z.string().max(2000).optional().or(z.literal('')),
   notes: z.string().max(20000).optional().or(z.literal('')),
   status: vendStatus.optional(),
+  /** Gallery / institution account to file under (team members); defaults to the caller. */
+  account_id: z.string().uuid().optional().nullable(),
 });
 
 const updateSchema = createSchema
@@ -48,10 +54,14 @@ export async function createVendor(raw: z.infer<typeof createSchema>) {
   if (!user) {
     return { success: false as const, error: 'You must be logged in.' };
   }
+  const ownerId = await resolveRequestedOperationsAccount(user.id, parsed.data.account_id);
+  if (!ownerId) {
+    return { success: false as const, error: 'You are not on that gallery’s team.' };
+  }
   const d = parsed.data;
   const st = d.service_type ?? 'other';
   const row: Record<string, unknown> = {
-    account_id: user.id,
+    account_id: ownerId,
     name: d.name,
     service_type: st,
     contact_name: d.contact_name || null,
@@ -71,7 +81,7 @@ export async function createVendor(raw: z.infer<typeof createSchema>) {
     email: row.contact_email as string | null,
     name: row.contact_name as string | null,
     recordId: data.id as string,
-    ownerAccountId: user.id,
+    ownerAccountId: ownerId,
     vendorName: d.name,
     serviceType: st,
     priorEmail: null,
@@ -81,7 +91,7 @@ export async function createVendor(raw: z.infer<typeof createSchema>) {
     .from('vendors')
     .update({ contact_user_id: r.userId })
     .eq('id', data.id)
-    .eq('account_id', user.id);
+    .eq('account_id', ownerId);
   if (uErr) {
     console.error('[Operations/vendors] update contact_user_id', uErr);
   }
@@ -101,12 +111,16 @@ export async function updateVendor(raw: z.infer<typeof updateSchema>) {
   if (!user) {
     return { success: false as const, error: 'You must be logged in.' };
   }
+  const ownerId = await resolveRecordOperationsAccount(client, user.id, 'vendors', parsed.data.id);
+  if (!ownerId) {
+    return { success: false as const, error: 'Not found.' };
+  }
   const { id, ...rest } = parsed.data;
   const { data: prior, error: pErr } = await client
     .from('vendors')
     .select('id, name, service_type, contact_email, contact_user_id')
     .eq('id', id)
-    .eq('account_id', user.id)
+    .eq('account_id', ownerId)
     .maybeSingle();
   if (pErr) {
     console.error('[Operations/vendors] load prior', pErr);
@@ -130,7 +144,7 @@ export async function updateVendor(raw: z.infer<typeof updateSchema>) {
     .from('vendors')
     .update(patch)
     .eq('id', id)
-    .eq('account_id', user.id);
+    .eq('account_id', ownerId);
   if (uErr) {
     console.error('[Operations/vendors] update', uErr);
     return { success: false as const, error: 'Could not update.' };
@@ -144,7 +158,7 @@ export async function updateVendor(raw: z.infer<typeof updateSchema>) {
     email: newEmail,
     name: newContactName as string | null,
     recordId: id,
-    ownerAccountId: user.id,
+    ownerAccountId: ownerId,
     vendorName: name,
     serviceType: st,
     priorEmail: p0.contact_email ?? null,
@@ -154,7 +168,7 @@ export async function updateVendor(raw: z.infer<typeof updateSchema>) {
     .from('vendors')
     .update({ contact_user_id: r.userId })
     .eq('id', id)
-    .eq('account_id', user.id);
+    .eq('account_id', ownerId);
   if (p2) {
     console.error('[Operations/vendors] update contact_user_id', p2);
   }
@@ -171,7 +185,11 @@ export async function deleteVendor(id: string) {
   if (!user) {
     return { success: false as const, error: 'You must be logged in.' };
   }
-  const { error } = await client.from('vendors').delete().eq('id', id).eq('account_id', user.id);
+  const ownerId = await resolveRecordOperationsAccount(client, user.id, 'vendors', id);
+  if (!ownerId) {
+    return { success: false as const, error: 'Not found.' };
+  }
+  const { error } = await client.from('vendors').delete().eq('id', id).eq('account_id', ownerId);
   if (error) {
     return { success: false as const, error: 'Could not delete.' };
   }
@@ -188,11 +206,15 @@ export async function duplicateVendor(id: string) {
   if (!user) {
     return { success: false as const, error: 'You must be logged in.' };
   }
+  const ownerId = await resolveRecordOperationsAccount(client, user.id, 'vendors', id);
+  if (!ownerId) {
+    return { success: false as const, error: 'Not found.' };
+  }
   const { data: row, error } = await client
     .from('vendors')
     .select('*')
     .eq('id', id)
-    .eq('account_id', user.id)
+    .eq('account_id', ownerId)
     .maybeSingle();
   if (error || !row) {
     return { success: false as const, error: 'Not found.' };
@@ -200,7 +222,7 @@ export async function duplicateVendor(id: string) {
   const { data: created, error: ins } = await client
     .from('vendors')
     .insert({
-      account_id: user.id,
+      account_id: ownerId,
       name: `${row.name} (copy)`,
       service_type: row.service_type,
       contact_name: row.contact_name,
@@ -222,7 +244,7 @@ export async function duplicateVendor(id: string) {
     email: row.contact_email as string | null,
     name: row.contact_name as string | null,
     recordId: created.id as string,
-    ownerAccountId: user.id,
+    ownerAccountId: ownerId,
     vendorName: `${row.name} (copy)`,
     serviceType: st,
     priorEmail: null,
@@ -232,7 +254,7 @@ export async function duplicateVendor(id: string) {
     .from('vendors')
     .update({ contact_user_id: r.userId })
     .eq('id', created.id)
-    .eq('account_id', user.id);
+    .eq('account_id', ownerId);
   revalidatePath('/operations');
   return { success: true as const, id: created.id as string };
 }

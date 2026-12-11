@@ -3,6 +3,7 @@
 import { asUntyped } from '~/lib/supabase-untyped';
 import { getSupabaseServerClient } from '@kit/supabase/server-client';
 import { getActiveSubscription } from '~/lib/subscription';
+import { vercelProjectDomainsUrl } from '~/lib/sites/vercel-domains';
 
 export type RemoveDomainResult =
   | { success: true }
@@ -74,7 +75,7 @@ export async function removeCustomDomainAction(
   // surface the failure so the user can retry instead of silently detaching.
   if (token && projectId) {
     const vercelRes = await fetch(
-      `https://api.vercel.com/v9/projects/${projectId}/domains/${domain}`,
+      vercelProjectDomainsUrl('v9', `/${domain}`),
       {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` },

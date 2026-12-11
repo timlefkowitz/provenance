@@ -9,9 +9,11 @@ import { createTag, listMyTags, type Tag } from '../_actions/tags';
 type Props = {
   selectedTags: Tag[];
   onChange: (tags: Tag[]) => void;
+  /** Existing work: use its holder's tag list (shared with their gallery team). */
+  artworkId?: string;
 };
 
-export function ArtworkTagPicker({ selectedTags, onChange }: Props) {
+export function ArtworkTagPicker({ selectedTags, onChange, artworkId }: Props) {
   const [allTags, setAllTags] = useState<Tag[]>([]);
   const [query, setQuery] = useState('');
   const [loading, startLoading] = useTransition();
@@ -19,9 +21,9 @@ export function ArtworkTagPicker({ selectedTags, onChange }: Props) {
 
   useEffect(() => {
     startLoading(async () => {
-      setAllTags(await listMyTags());
+      setAllTags(await listMyTags(artworkId));
     });
-  }, []);
+  }, [artworkId]);
 
   const selectedIds = new Set(selectedTags.map((t) => t.id));
   const trimmedQuery = query.trim();
@@ -42,7 +44,7 @@ export function ArtworkTagPicker({ selectedTags, onChange }: Props) {
   function handleCreate() {
     if (!trimmedQuery || creating) return;
     startCreating(async () => {
-      const result = await createTag(trimmedQuery);
+      const result = await createTag(trimmedQuery, artworkId);
       if (result.success && result.tag) {
         const newTag = result.tag;
         setAllTags((prev) => (prev.some((t) => t.id === newTag.id) ? prev : [...prev, newTag]));

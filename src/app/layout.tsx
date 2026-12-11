@@ -145,6 +145,24 @@ export default async function RootLayout({
   // GoogleTagManager (and Next.js will propagate it to its own inline scripts).
   const headerStore = await headers();
   const nonce = headerStore.get('x-nonce') ?? undefined;
+  // Set by middleware when a creator site (<handle>.provenance.guru or a custom
+  // domain) is served: render the site alone, without any platform chrome.
+  const isCreatorSite = Boolean(headerStore.get('x-site-handle'));
+
+  if (isCreatorSite) {
+    return (
+      <html lang="en" className="light" suppressHydrationWarning>
+        <body
+          className={`${cinzel.variable} ${cormorant.variable} ${caslon.variable} ${fraunces.variable} ${jetbrainsMono.variable} ${interTight.variable} antialiased overflow-x-hidden`}
+        >
+          <RootProviders lang="en" theme="light">
+            {children}
+          </RootProviders>
+          <Toaster position="bottom-center" />
+        </body>
+      </html>
+    );
+  }
 
   try {
     const i18n = await createI18nServerInstance();

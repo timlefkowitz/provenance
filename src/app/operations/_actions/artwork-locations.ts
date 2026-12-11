@@ -4,6 +4,10 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { getSupabaseServerClient } from '@kit/supabase/server-client';
+import {
+  resolveArtworkOperationsAccount,
+  resolveRecordOperationsAccount,
+} from '~/lib/operations/operations-access';
 import { insertProvenanceEventForOperations } from '~/lib/operations/operations-provenance';
 import { resolveCounterparty } from '~/lib/operations/resolve-counterparty';
 
@@ -112,12 +116,16 @@ export async function createArtworkLocation(raw: z.infer<typeof createSchema>) {
   if (!user) {
     return { success: false as const, error: 'You must be logged in.' };
   }
-  if (!(await assertArtworkOwned(client, user.id, parsed.data.artwork_id))) {
+  const ownerId = await resolveArtworkOperationsAccount(client, user.id, parsed.data.artwork_id);
+  if (!ownerId) {
+    return { success: false as const, error: 'Artwork not in your collection.' };
+  }
+  if (!(await assertArtworkOwned(client, ownerId, parsed.data.artwork_id))) {
     return { success: false as const, error: 'Artwork not in your collection.' };
   }
   const d = parsed.data;
   const row: Record<string, unknown> = {
-    account_id: user.id,
+    account_id: ownerId,
     artwork_id: d.artwork_id,
     location_type: d.location_type ?? 'storage',
     location_name: d.location_name || null,
@@ -137,7 +145,7 @@ export async function createArtworkLocation(raw: z.infer<typeof createSchema>) {
   }
   await applyCustodian(
     client,
-    user.id,
+    ownerId,
     data.id as string,
     d.artwork_id,
     row.custodian_email as string | null,
@@ -145,7 +153,7 @@ export async function createArtworkLocation(raw: z.infer<typeof createSchema>) {
     d.custodian_name,
   );
   await insertLocationProvenance(
-    user.id,
+    ownerId,
     d.artwork_id,
     data.id as string,
     row.location_type as string,
@@ -167,9 +175,13 @@ export async function updateArtworkLocation(raw: z.infer<typeof updateSchema>) {
   if (!user) {
     return { success: false as const, error: 'You must be logged in.' };
   }
+  const ownerId = await resolveRecordOperationsAccount(client, user.id, 'artwork_locations', parsed.data.id);
+  if (!ownerId) {
+    return { success: false as const, error: 'Not found.' };
+  }
   const { id, ...rest } = parsed.data;
   if (rest.artwork_id) {
-    if (!(await assertArtworkOwned(client, user.id, rest.artwork_id))) {
+    if (!(await assertArtworkOwned(client, ownerId, rest.artwork_id))) {
       return { success: false as const, error: 'Artwork not in your collection.' };
     }
   }
@@ -177,7 +189,7 @@ export async function updateArtworkLocation(raw: z.infer<typeof updateSchema>) {
     .from('artwork_locations')
     .select('id, artwork_id, location_type, location_name, custodian_email, custodian_user_id')
     .eq('id', id)
-    .eq('account_id', user.id)
+    .eq('account_id', ownerId)
     .maybeSingle();
   if (pErr) {
     console.error('[Operations/artwork-locations] load prior', pErr);
@@ -203,7 +215,7 @@ export async function updateArtworkLocation(raw: z.infer<typeof updateSchema>) {
     .from('artwork_locations')
     .update(patch)
     .eq('id', id)
-    .eq('account_id', user.id);
+    .eq('account_id', ownerId);
   if (uErr) {
     console.error('[Operations/artwork-locations] update', uErr);
     return { success: false as const, error: 'Could not update.' };
@@ -213,7 +225,7 @@ export async function updateArtworkLocation(raw: z.infer<typeof updateSchema>) {
     rest.custodian_email !== undefined ? (rest.custodian_email || null) : (p0.custodian_email ?? null);
   const artId = (rest.artwork_id as string) ?? (p0.artwork_id as string);
   if (artId) {
-    await applyCustodian(client, user.id, id, artId, newEmail, {
+    await applyCustodian(client, ownerId, id, artId, newEmail, {
       custodian_email: p0.custodian_email ?? null,
       custodian_user_id: p0.custodian_user_id ?? null,
     }, rest.custodian_name as string | null | undefined);
@@ -236,11 +248,15 @@ export async function deleteArtworkLocation(id: string) {
   if (!user) {
     return { success: false as const, error: 'You must be logged in.' };
   }
+  const ownerId = await resolveRecordOperationsAccount(client, user.id, 'artwork_locations', id);
+  if (!ownerId) {
+    return { success: false as const, error: 'Not found.' };
+  }
   const { error } = await client
     .from('artwork_locations')
     .delete()
     .eq('id', id)
-    .eq('account_id', user.id);
+    .eq('account_id', ownerId);
   if (error) {
     return { success: false as const, error: 'Could not delete.' };
   }

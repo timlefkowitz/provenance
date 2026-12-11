@@ -1,13 +1,13 @@
 'use client';
 
 import { cn } from '@kit/ui/utils';
-import type { TemplateId } from '~/app/_sites/types';
+import type { TemplateId } from '~/app/sites/types';
 import {
   SITE_TEMPLATES,
   TEMPLATE_CATEGORY_LABELS,
   TEMPLATE_CATEGORY_ORDER,
   type SiteTemplateMeta,
-} from '~/app/_sites/types';
+} from '~/app/sites/types';
 
 type Props = {
   selectedId: TemplateId;

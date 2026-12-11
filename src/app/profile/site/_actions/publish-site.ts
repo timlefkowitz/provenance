@@ -4,6 +4,7 @@ import { asUntyped } from '~/lib/supabase-untyped';
 import { isTeamProfileRole } from '~/lib/user-roles';
 import { getSupabaseServerClient } from '@kit/supabase/server-client';
 import { canManageGallery } from '~/app/profiles/_actions/gallery-members';
+import { addSiteSubdomain, siteSubdomainFor } from '~/lib/sites/vercel-domains';
 
 export type PublishSiteResult =
   | { success: true; url: string }
@@ -68,10 +69,13 @@ export async function publishSiteAction(
     return { success: false, error: updateErr.message };
   }
 
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://provenance.guru';
-  const rawHost = new URL(baseUrl).hostname;
-  const mainHost = rawHost.startsWith('www.') ? rawHost.slice(4) : rawHost;
-  const siteUrl = `https://${siteRow.handle}.${mainHost}`;
+  // Register <handle>.provenance.guru with Vercel so it gets a certificate.
+  // Not fatal: the site is published either way, and a re-publish retries.
+  if (published) {
+    await addSiteSubdomain(siteRow.handle);
+  }
+
+  const siteUrl = `https://${siteSubdomainFor(siteRow.handle)}`;
 
   console.log('[Sites] publishSiteAction succeeded', { handle: siteRow.handle, published });
   return { success: true, url: siteUrl };

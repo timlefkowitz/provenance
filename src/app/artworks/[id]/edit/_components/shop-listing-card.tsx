@@ -17,13 +17,18 @@ type Props = {
   initialForSale: boolean;
   initialPrice: number | null;
   feePercent: number;
+  /** Set when a gallery team member lists the gallery's work: the sale pays out to that account. */
+  sellerName?: string | null;
+  /** Set when the holder filed this work under a gallery someone else owns (they're on its team). */
+  teamGalleryName?: string | null;
 };
 
 function money(cents: number) {
   return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
 }
 
-export function ShopListingCard({ artworkId, shopOpen, sold, initialForSale, initialPrice, feePercent }: Props) {
+export function ShopListingCard({ artworkId, shopOpen, sold, initialForSale, initialPrice, feePercent, sellerName, teamGalleryName }: Props) {
+  const shopLabel = sellerName ? `${sellerName}’s shop` : 'your shop';
   const [forSale, setForSale] = useState(initialForSale);
   const [price, setPrice] = useState(initialPrice ? String(initialPrice) : '');
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -36,7 +41,7 @@ export function ShopListingCard({ artworkId, shopOpen, sold, initialForSale, ini
     setMessage(null);
     startTransition(async () => {
       const res = await updateShopListing({ artworkId, forSale, priceUsd: forSale ? Number(price) : null });
-      setMessage(res.ok ? { ok: true, text: forSale ? 'Listed in your shop.' : 'Removed from your shop.' } : { ok: false, text: res.error });
+      setMessage(res.ok ? { ok: true, text: forSale ? `Listed in ${shopLabel}.` : `Removed from ${shopLabel}.` } : { ok: false, text: res.error });
     });
   }
 
@@ -44,14 +49,28 @@ export function ShopListingCard({ artworkId, shopOpen, sold, initialForSale, ini
     <div className="mb-8 rounded-lg border border-wine/20 bg-parchment/50 p-4 space-y-3">
       <div className="flex items-center justify-between gap-4">
         <div>
-          <Label htmlFor="shop-for-sale" className="font-serif text-base">Sell in your shop</Label>
-          <p className="text-ink/60 font-serif text-xs">Shows a Buy button with card checkout on your site.</p>
+          <Label htmlFor="shop-for-sale" className="font-serif text-base">Sell in {shopLabel}</Label>
+          <p className="text-ink/60 font-serif text-xs">
+            {sellerName
+              ? `Shows a Buy button with card checkout. Payment goes to ${sellerName}.`
+              : 'Shows a Buy button with card checkout on your site.'}
+          </p>
         </div>
         {shopOpen && !sold && <Switch id="shop-for-sale" checked={forSale} onCheckedChange={setForSale} />}
       </div>
 
       {sold ? (
         <p className="text-sm text-ink/60 font-serif">This work is sold.</p>
+      ) : !shopOpen && sellerName ? (
+        <p className="text-sm font-serif text-ink/80">
+          {sellerName} hasn&rsquo;t opened a shop yet. You can still sell this work by sending the
+          buyer an invoice from the show. You don&rsquo;t need a shop of your own.
+        </p>
+      ) : !shopOpen && teamGalleryName ? (
+        <p className="text-sm font-serif text-ink/80">
+          Selling this work for {teamGalleryName}? Send the buyer an invoice from the show. You
+          don&rsquo;t need a shop of your own.
+        </p>
       ) : !shopOpen ? (
         <p className="text-sm font-serif text-ink/80">
           <Link href="/settings#shop" className="text-wine underline">Open your shop</Link> in Settings to sell
@@ -76,7 +95,7 @@ export function ShopListingCard({ artworkId, shopOpen, sold, initialForSale, ini
               </div>
               {preview && (
                 <p className="text-ink/50 font-serif text-xs">
-                  You get about {money(preview.netCents)} after our {feePercent}% fee and card processing.
+                  {sellerName ? `${sellerName} gets` : 'You get'} about {money(preview.netCents)} after our {feePercent}% fee and card processing.
                 </p>
               )}
             </div>
